@@ -33,3 +33,11 @@
 | 6. Diff review | `git status`, `git diff --stat`, code-reviewer 체크리스트 |
 
 Target acceptance(배포 환경 검증)는 현재 로컬 전용 작업이므로 해당 없음으로 보고합니다.
+
+## CI 수동 실행
+
+`ci` 워크플로는 `main`/`dev` push와 pull request 외에 `workflow_dispatch`로 수동 실행할 수 있습니다.
+push 트리거 실행이 없거나 진단이 필요할 때 사용합니다.
+
+- GitHub 웹: **Actions** → **ci** → **Run workflow**에서 브랜치 선택
+- CLI: `gh workflow run ci.yml --ref main` 후 `gh run list --workflow ci.yml`로 결과 확인
