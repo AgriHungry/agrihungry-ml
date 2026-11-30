@@ -1,5 +1,6 @@
-"""KAMIS acquisition (not implemented yet).
+"""KAMIS acquisition.
 
-Planned scope is documented in ``docs/collection-plan.md``. Raw responses go to
-``data/raw``; no network code exists in this package at this stage.
+Only a bounded single-request source probe exists (:mod:`.kamis_probe`); the collector is
+not implemented yet. Planned scope: ``docs/collection-plan.md``; verified source facts:
+``docs/kamis-source-contract.md``. Probe output goes to ``data/raw/kamis_probe`` (git-ignored).
 """
