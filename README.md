@@ -10,7 +10,8 @@ AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입�
 >   **4년 요청 구간을 받았다는 뜻이지 4년 밀집 이력이 아닙니다**(계절 품종). 결과와 고정 표본:
 >   [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md). 데이터 파일은 git 무시이며 저장소에 없습니다.
 > - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 최종 지원 품목/`itemId`가 아닙니다.
-> - 모델·ML 전처리·DB 구현은 없습니다. 모델 학습은 이후 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
+> - 운영 모델·DB 적재는 없습니다. `baseline-compare`는 고정 표본에 대한 오프라인 기준 모델 비교 실험(SCRUM-43/68 탐색)일 뿐이며,
+>   모델 선택·학습은 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
 
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
@@ -115,6 +116,19 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
   MARKET 행, null 가격 포함), `market_observations.csv`(유효 MARKET 관측), `manifest.json`을 씁니다. `평균`·`평년`·구간 밖 행은 제외.
 - 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
   파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
+
+### 기준 모델 비교 실험 (오프라인, opt-in, SCRUM-43/68 탐색용)
+
+```powershell
+uv run agrihungry-ml baseline-compare --snapshot-dir data/processed/frozen/scrum39_20261130_market_v1
+```
+
+- 고정 표본 `market_rows.csv`를 잠정 규칙 `REGION_MEDIAN_V1_PROVISIONAL`(유효 시장 중앙값, UNKNOWN 시장 포함·병합 금지,
+  `-`는 MISSING·0 아님)로 지역 일별 집계한 뒤, 시간순(학습 ~2025-11-29 / 검증 2025-11-30~2026-11-29) rolling-origin으로
+  persistence·28일 관측 평균/중앙값·52주 계절 naive·학습 구간 적합 평균회귀를 비교합니다.
+- 로컬 파일만 읽습니다(네트워크·인증·DB 없음). 표본은 읽기 전용이며 실행 전후 manifest 체크섬을 검증합니다(불일치 종료 3).
+  결과는 `reports/baseline_comparison/<snapshot-id>/`(git 무시)에 결정적으로 씁니다.
+- 설계·결과·한계: [docs/scrum68-baseline-comparison.md](docs/scrum68-baseline-comparison.md). 최종 모델 선택이 아닙니다.
 
 ### 로컬 MySQL 설정 점검 (기본: 연결하지 않음) / 읽기 전용 연결 점검 (`--connect`)
 

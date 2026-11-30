@@ -1,0 +1,536 @@
+"""Rolling-origin chronological backtest of baseline forecasters (offline, opt-in).
+
+Design (SCRUM-43/68 exploratory comparison, not a production model):
+
+* targets are observed ``TRADED`` region daily aggregates only. ``MISSING`` days and days
+  without source rows are never scored; they are counted.
+* forecast origin (``base_date``) = target date - horizon (calendar days). Information cutoff
+  = base_date - availability lag (assumption: day d usable from day d + lag).
+* test cohort: targets in ``[train_end + 1, test_end]`` whose base date is also after
+  ``train_end``; so every test forecast is issued after the training period closed.
+* the fitted model is fit **once** and used for every test origin, so its training labels
+  must be available at the *first* test origin ``test_start = train_end + 1``. Under the
+  date-level availability rule a label for target day T is available at origin o iff
+  ``T <= o - lag`` (inclusive). Hence the fit uses only targets
+  ``T <= fit_label_cutoff = test_start - lag`` (all regions, all horizons); for ``lag > 1``
+  the last ``lag - 1`` training days are neither fit labels nor test targets. Training
+  features are cut off at each training task's own ``base - lag`` (< T).
+* metrics are reported per item identity + unit (never pooled across price units) and per
+  horizon. The primary comparison is the common cohort where every model forecasts.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import math
+from collections import Counter, defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+from statistics import fmean
+from typing import Any
+
+from agrihungry_ml import __version__
+from agrihungry_ml.models.baselines import (
+    MeanReversion,
+    Persistence,
+    RollingObserved,
+    SeasonalNaive,
+    SeriesHistory,
+)
+from agrihungry_ml.preprocessing.region_daily import (
+    RULE_VERSION,
+    STATUS_MISSING,
+    STATUS_TRADED,
+    DailyAggregate,
+    MarketId,
+    SeriesKey,
+    aggregate,
+)
+
+EXPERIMENT_SCHEMA = 1
+EXPERIMENT_ID = "scrum68-baseline-v1"
+DEFAULT_HORIZONS = (1, 7, 14, 28)
+DEFAULT_LAGS = (1, 3)  # first one is primary; others are sensitivity runs
+DEFAULT_TRAIN_END = date(2025, 11, 29)
+DEFAULT_TEST_END = date(2026, 11, 29)
+BASELINE = "persistence"
+ROWS_FILE = "market_rows.csv"
+MANIFEST_FILE = "manifest.json"
+
+
+class SnapshotError(ValueError):
+    """Snapshot missing, unreadable or not matching its manifest checksums."""
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    snapshot_id: str
+    rows: list[dict[str, str]]
+    file_sha256: dict[str, str]
+    manifest_counts: dict[str, Any]
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def snapshot_hashes(snapshot_dir: Path) -> dict[str, str]:
+    return {p.name: sha256_file(p) for p in sorted(snapshot_dir.iterdir()) if p.is_file()}
+
+
+def load_snapshot(snapshot_dir: Path) -> Snapshot:
+    """Read the frozen MARKET snapshot without modifying it and verify its checksums."""
+    manifest_path = snapshot_dir / MANIFEST_FILE
+    rows_path = snapshot_dir / ROWS_FILE
+    if not manifest_path.is_file() or not rows_path.is_file():
+        raise SnapshotError("SNAPSHOT_FILES_MISSING")
+    manifest = json.loads(manifest_path.read_bytes().decode("utf-8"))
+    hashes = snapshot_hashes(snapshot_dir)
+    for name, expected in manifest.get("outputs_sha256", {}).items():
+        if hashes.get(name) != expected:
+            raise SnapshotError(f"CHECKSUM_MISMATCH:{name}")
+    if ROWS_FILE not in manifest.get("outputs_sha256", {}):
+        raise SnapshotError("MANIFEST_WITHOUT_ROWS_CHECKSUM")
+    text = rows_path.read_bytes().decode("utf-8")
+    rows = list(csv.DictReader(io.StringIO(text, newline="")))
+    counts = manifest.get("counts", {})
+    if counts.get("market_rows") != len(rows):
+        raise SnapshotError("ROW_COUNT_MISMATCH")
+    return Snapshot(
+        snapshot_id=str(manifest.get("snapshot_id", "")),
+        rows=rows,
+        file_sha256=hashes,
+        manifest_counts=counts,
+    )
+
+
+def item_group(key: SeriesKey) -> str:
+    """Item identity + unit, without region: the unit of reporting and of fitting."""
+    ident = f"{key.category_code}-{key.item_code}-{key.kind_code}"
+    return f"{key.item_key}/{ident}/rank{key.rank_code}/{key.unit}"
+
+
+@dataclass(frozen=True)
+class Task:
+    key: SeriesKey
+    target: date
+    horizon: int
+    base: date
+    cutoff: date
+    actual: float
+    actual_markets: tuple[MarketId, ...]
+
+
+def make_tasks(
+    series: dict[SeriesKey, list[DailyAggregate]],
+    horizons: Sequence[int],
+    lag: int,
+    start: date,
+    end: date,
+    origin_min: date,
+) -> list[Task]:
+    if lag < 1 or any(h < 1 for h in horizons):
+        raise ValueError("LAG_AND_HORIZON_MUST_BE_POSITIVE")
+    tasks: list[Task] = []
+    for key in sorted(series):
+        for agg in series[key]:
+            if agg.status != STATUS_TRADED or not start <= agg.obs_date <= end:
+                continue
+            for h in horizons:
+                base = agg.obs_date - timedelta(days=h)
+                if base < origin_min:
+                    continue
+                tasks.append(
+                    Task(
+                        key=key,
+                        target=agg.obs_date,
+                        horizon=h,
+                        base=base,
+                        cutoff=base - timedelta(days=lag),
+                        actual=float(agg.price),  # type: ignore[arg-type]
+                        actual_markets=agg.markets,
+                    )
+                )
+    return tasks
+
+
+def _mae(errors: Sequence[float]) -> float | None:
+    return fmean(errors) if errors else None
+
+
+def _round_krw(x: float | None) -> int | None:
+    return None if x is None else round(x)
+
+
+def _ratio(a: float | None, b: float | None) -> float | None:
+    if a is None or b is None or b == 0:
+        return None
+    return round(a / b, 2)
+
+
+def data_summary(series: dict[SeriesKey, list[DailyAggregate]]) -> dict[str, Any]:
+    aggs = [a for v in series.values() for a in v]
+    traded = [a for a in aggs if a.status == STATUS_TRADED]
+    return {
+        "series": len(series),
+        "item_groups": len({item_group(k) for k in series}),
+        "aggregates": len(aggs),
+        "by_status": dict(sorted(Counter(a.status for a in aggs).items())),
+        "traded_by_valid_market_count": {
+            str(k): v for k, v in sorted(Counter(a.valid_market_count for a in traded).items())
+        },
+        "traded_with_unknown_market": sum(1 for a in traded if a.unknown_valid_count),
+        "traded_only_unknown_market": sum(
+            1 for a in traded if a.unknown_valid_count == a.valid_market_count
+        ),
+        "traded_non_integer_median": sum(1 for a in traded if a.price.denominator != 1),  # type: ignore[union-attr]
+        "dash_rows_counted": sum(a.dash_count for a in aggs),
+        "first_date": min(a.obs_date for a in aggs).isoformat(),
+        "last_date": max(a.obs_date for a in aggs).isoformat(),
+        "units_by_item_key": {
+            ik: sorted({k.unit for k in series if k.item_key == ik})
+            for ik in sorted({k.item_key for k in series})
+        },
+    }
+
+
+def fit_label_cutoff(first_origin: date, lag: int) -> date:
+    """Last target date whose label is available at ``first_origin`` (inclusive).
+
+    Date-level rule: the observation of day d is usable from day ``d + lag``; intraday
+    publication times are unknown and not modelled.
+    """
+    if lag < 1:
+        raise ValueError("LAG_AND_HORIZON_MUST_BE_POSITIVE")
+    return first_origin - timedelta(days=lag)
+
+
+def fit_mean_reversion(
+    model: MeanReversion,
+    series: dict[SeriesKey, list[DailyAggregate]],
+    histories: dict[SeriesKey, SeriesHistory],
+    horizons: Sequence[int],
+    lag: int,
+    label_cutoff: date,
+) -> list[Task]:
+    """Fit ``model`` on targets ``<= label_cutoff`` only; return the training tasks used.
+
+    Every label (any region) and every feature (cut off at ``target - h - lag``) is on or
+    before ``label_cutoff``, so the fit cannot see anything unavailable at an origin
+    ``>= label_cutoff + lag``.
+    """
+    first = min(a.obs_date for v in series.values() for a in v)
+    train_tasks = make_tasks(series, horizons, lag, first, label_cutoff, date.min)
+    if any(t.target > label_cutoff or t.cutoff >= t.target for t in train_tasks):
+        raise AssertionError("TRAIN_LABEL_AFTER_FIT_LABEL_CUTOFF")
+    samples: dict[tuple[str, int], list[tuple[float, float]]] = defaultdict(list)
+    for t in train_tasks:
+        feats = model.features(histories[t.key].until(t.cutoff), t.target)
+        if feats is not None:
+            last, x = feats
+            samples[(item_group(t.key), t.horizon)].append((x, math.log(t.actual / last)))
+    model.fit(samples)
+    return train_tasks
+
+
+def run_backtest(
+    series: dict[SeriesKey, list[DailyAggregate]],
+    *,
+    train_end: date,
+    test_end: date,
+    horizons: Sequence[int],
+    lag: int,
+) -> dict[str, Any]:
+    histories = {k: SeriesHistory(v) for k, v in series.items()}
+    persistence = Persistence()
+    roll_mean = RollingObserved("mean")
+    roll_median = RollingObserved("median")
+    seasonal = SeasonalNaive()
+    reversion = MeanReversion(persistence=persistence, rolling=roll_mean)
+
+    test_start = train_end + timedelta(days=1)
+    label_cutoff = fit_label_cutoff(test_start, lag)
+
+    # --- fit on labels available at the first test origin only ---------------------------
+    train_tasks = fit_mean_reversion(reversion, series, histories, horizons, lag, label_cutoff)
+
+    # --- evaluate ---------------------------------------------------------------------
+    tasks = make_tasks(series, horizons, lag, test_start, test_end, test_start)
+    if any(t.cutoff < label_cutoff for t in tasks):
+        raise AssertionError("TEST_ORIGIN_BEFORE_FIT_LABELS_AVAILABLE")
+    names = [persistence.name, roll_mean.name, roll_median.name, seasonal.name, reversion.name]
+    preds: list[dict[str, float | None]] = []
+    for t in tasks:
+        view = histories[t.key].until(t.cutoff)
+        group = (item_group(t.key), t.horizon)
+        preds.append(
+            {
+                persistence.name: persistence.predict(view, t.target),
+                roll_mean.name: roll_mean.predict(view, t.target),
+                roll_median.name: roll_median.predict(view, t.target),
+                seasonal.name: seasonal.predict(view, t.target),
+                reversion.name: reversion.predict_group(view, t.target, group),
+            }
+        )
+
+    cells: dict[tuple[str, int], list[int]] = defaultdict(list)
+    for i, t in enumerate(tasks):
+        cells[(item_group(t.key), t.horizon)].append(i)
+
+    results: dict[str, dict[str, Any]] = {}
+    for (group, h), idx in sorted(cells.items()):
+        cell: dict[str, Any] = {"targets": len(idx), "models": {}}
+        for m in names:
+            errs = [abs(preds[i][m] - tasks[i].actual) for i in idx if preds[i][m] is not None]  # type: ignore[operator]
+            cell["models"][m] = {
+                "predicted": len(errs),
+                "coverage": round(len(errs) / len(idx), 2),
+                "mae_own_krw": _round_krw(_mae(errs)),
+            }
+        common = [i for i in idx if all(preds[i][m] is not None for m in names)]
+        stable = []
+        for i in common:
+            last = histories[tasks[i].key].until(tasks[i].cutoff).last()
+            if last is not None and last[2] == tasks[i].actual_markets:
+                stable.append(i)
+        cell["common"] = _cohort_metrics(common, tasks, preds, names)
+        stable_set = set(stable)
+        for label, subset in (
+            ("common_stable_markets", stable),
+            ("common_changed_markets", [i for i in common if i not in stable_set]),
+        ):
+            cell[label] = {
+                "n": len(subset),
+                "mae_krw": {
+                    m: _round_krw(_mae([abs(preds[i][m] - tasks[i].actual) for i in subset]))  # type: ignore[operator]
+                    for m in names
+                },
+            }
+        results.setdefault(group, {})[str(h)] = cell
+
+    fitted = {
+        f"{g}|h{h}": {
+            "intercept": round(p.intercept, 4),
+            "slope": round(p.slope, 4),
+            "n_train": p.n_train,
+        }
+        for (g, h), p in sorted((reversion.params or {}).items())
+    }
+    return {
+        "lag_days": lag,
+        "test_start": test_start.isoformat(),
+        "fit_label_cutoff": label_cutoff.isoformat(),
+        "train_targets": len(train_tasks),
+        "test_tasks": len(tasks),
+        "models": names,
+        "fitted_mean_reversion": fitted,
+        "results": results,
+        "summary_groups_better_than_persistence": _summary(results, names, horizons),
+    }
+
+
+def _cohort_metrics(
+    idx: list[int], tasks: list[Task], preds: list[dict[str, float | None]], names: list[str]
+) -> dict[str, Any]:
+    out: dict[str, Any] = {"n": len(idx), "regions": len({tasks[i].key.country_code for i in idx})}
+    if idx:
+        out["mean_actual_krw"] = round(fmean(tasks[i].actual for i in idx))
+    base_err = {i: abs(preds[i][BASELINE] - tasks[i].actual) for i in idx}  # type: ignore[operator]
+    base_mae = _mae(list(base_err.values()))
+    by_region: dict[str, list[int]] = defaultdict(list)
+    for i in idx:
+        by_region[tasks[i].key.country_code].append(i)
+    models: dict[str, Any] = {}
+    for m in names:
+        err = {i: abs(preds[i][m] - tasks[i].actual) for i in idx}  # type: ignore[operator]
+        mae = _mae(list(err.values()))
+        entry: dict[str, Any] = {
+            "mae_krw": _round_krw(mae),
+            "rel_mae_vs_persistence": _ratio(mae, base_mae),
+        }
+        if m != BASELINE:
+            entry["wins"] = sum(1 for i in idx if err[i] < base_err[i])
+            entry["losses"] = sum(1 for i in idx if err[i] > base_err[i])
+            entry["ties"] = sum(1 for i in idx if err[i] == base_err[i])
+            entry["regions_better"] = sum(
+                1
+                for r in by_region.values()
+                if fmean(err[i] for i in r) < fmean(base_err[i] for i in r)
+            )
+        models[m] = entry
+    out["models"] = models
+    return out
+
+
+def _summary(results: dict[str, Any], names: list[str], horizons: Sequence[int]) -> dict[str, Any]:
+    """Unit-free summary: count of item groups where a model beats persistence (common cohort)."""
+    out: dict[str, Any] = {}
+    for h in horizons:
+        per_model: dict[str, str] = {}
+        for m in names:
+            if m == BASELINE:
+                continue
+            better = compared = 0
+            for group in results.values():
+                cell = group.get(str(h))
+                if not cell or not cell["common"]["n"]:
+                    continue
+                compared += 1
+                rel = cell["common"]["models"][m]["rel_mae_vs_persistence"]
+                if rel is not None and rel < 1:
+                    better += 1
+            per_model[m] = f"{better}/{compared}"
+        out[str(h)] = per_model
+    return out
+
+
+def run_experiment(
+    snapshot_dir: Path,
+    *,
+    train_end: date = DEFAULT_TRAIN_END,
+    test_end: date = DEFAULT_TEST_END,
+    horizons: Sequence[int] = DEFAULT_HORIZONS,
+    lags: Sequence[int] = DEFAULT_LAGS,
+) -> dict[str, Any]:
+    snap = load_snapshot(snapshot_dir)
+    series = aggregate(snap.rows)
+    if test_end <= train_end:
+        raise ValueError("TEST_END_NOT_AFTER_TRAIN_END")
+    runs = [
+        run_backtest(series, train_end=train_end, test_end=test_end, horizons=horizons, lag=lag)
+        for lag in lags
+    ]
+    after = snapshot_hashes(snapshot_dir)
+    if after != snap.file_sha256:
+        raise SnapshotError("SNAPSHOT_CHANGED_DURING_RUN")
+    test_start = train_end + timedelta(days=1)
+    test_days: dict[str, Counter[str]] = {}
+    for key, aggs in series.items():
+        c = test_days.setdefault(item_group(key), Counter(traded_days=0, missing_days=0))
+        for a in aggs:
+            if test_start <= a.obs_date <= test_end:
+                c["source_days"] += 1
+                c["missing_days" if a.status == STATUS_MISSING else "traded_days"] += 1
+    return {
+        "experiment_schema": EXPERIMENT_SCHEMA,
+        "experiment_id": EXPERIMENT_ID,
+        "package_version": __version__,
+        "input": {
+            "snapshot_id": snap.snapshot_id,
+            "file_sha256": snap.file_sha256,
+            "market_rows": len(snap.rows),
+            "unchanged_after_run": True,
+        },
+        "rules": {
+            "region_rule_version": RULE_VERSION,
+            "region_rule": "median of VALID market prices per region+item+variety+grade+unit+date; "
+            "UNKNOWN-code markets included unmerged; DASH counted, never 0, never in median; "
+            "all-DASH date -> price null, MISSING; no row for dates without source rows",
+            "target": "observed TRADED region daily median (empirical, market set varies); "
+            "MISSING and no-source days are not scored",
+            "availability_assumption": "observation of day d usable from base date d+lag "
+            "(date-level, inclusive; historical replay assumption; actual publication/revision "
+            "times unknown)",
+            "split": f"train period ends {train_end.isoformat()}; test targets and origins in "
+            f"[{test_start.isoformat()}, {test_end.isoformat()}]; fitted model uses only "
+            f"targets <= {test_start.isoformat()} - lag (labels available at the first test "
+            "origin), see runs[].fit_label_cutoff",
+            "horizons_days": list(horizons),
+            "primary_lag_days": lags[0],
+            "models": {
+                "persistence": "last observed aggregate at cutoff, abstain if older than 7 days",
+                "rolling_mean_28d": "mean of observed aggregates in the 28 days ending at "
+                "cutoff, >=3 obs",
+                "rolling_median_28d": "median of the same window, >=3 obs",
+                "seasonal_naive_52w": "observed aggregate nearest target-364d within +-3 days",
+                "mean_reversion_fitted": "last*exp(a+b*log(last/rolling_mean_28d)), OLS per item "
+                "group+horizon (regions pooled), fit once on targets <= fit_label_cutoff, "
+                ">=30 samples",
+            },
+        },
+        "data": data_summary(series),
+        "test_period_days": {g: dict(sorted(c.items())) for g, c in sorted(test_days.items())},
+        "runs": runs,
+    }
+
+
+def dump_json(result: dict[str, Any]) -> str:
+    return json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+
+
+SHORT = {
+    "persistence": "persist",
+    "rolling_mean_28d": "mean28",
+    "rolling_median_28d": "med28",
+    "seasonal_naive_52w": "seas52w",
+    "mean_reversion_fitted": "mrev",
+}
+
+
+def _fmt(subset: dict[str, Any]) -> str:
+    mae = subset["mae_krw"][BASELINE]
+    return f"{'—' if mae is None else mae} ({subset['n']})"
+
+
+def render_markdown(result: dict[str, Any]) -> str:
+    """Deterministic aggregate tables (no row-level data)."""
+    lines: list[str] = [
+        f"# {result['experiment_id']} — generated tables",
+        "",
+        f"snapshot `{result['input']['snapshot_id']}`, "
+        f"rule `{result['rules']['region_rule_version']}`, package {result['package_version']}. "
+        "MAE in KRW per item unit; never pooled across units.",
+        "",
+    ]
+    for run in result["runs"]:
+        lag = run["lag_days"]
+        names = run["models"]
+        lines += [f"## availability lag {lag} day(s)", ""]
+        lines += [
+            f"Fitted model labels: targets <= {run['fit_label_cutoff']} "
+            f"(available at the first test origin {run['test_start']}); "
+            f"{run['train_targets']} training tasks.",
+            "",
+        ]
+        lines += ["Groups (item units) where model MAE < persistence on the common cohort:", ""]
+        lines += ["| h | " + " | ".join(SHORT[m] for m in names if m != BASELINE) + " |"]
+        lines += ["| --- |" + " --- |" * (len(names) - 1)]
+        for h, per in run["summary_groups_better_than_persistence"].items():
+            lines += [f"| {h} | " + " | ".join(per[m] for m in names if m != BASELINE) + " |"]
+        lines.append("")
+        for group, by_h in run["results"].items():
+            lines += [f"### {group}", ""]
+            lines += [
+                "| h | targets | common n (regions) | mean actual | "
+                + " | ".join(f"{SHORT[m]} cov / MAE own / MAE common (rel)" for m in names)
+                + " | persist MAE same / changed market set (n) |",
+                "| --- | --- | --- | --- |" + " --- |" * len(names) + " --- |",
+            ]
+            for h, cell in by_h.items():
+                com = cell["common"]
+                parts = []
+                for m in names:
+                    own = cell["models"][m]
+                    cm = com["models"][m]
+                    rel = (
+                        ""
+                        if cm["rel_mae_vs_persistence"] is None
+                        else f" ({cm['rel_mae_vs_persistence']:.2f})"
+                    )
+                    mae_c = "—" if cm["mae_krw"] is None else str(cm["mae_krw"])
+                    mae_o = "—" if own["mae_own_krw"] is None else str(own["mae_own_krw"])
+                    parts.append(f"{own['predicted']}/{cell['targets']} / {mae_o} / {mae_c}{rel}")
+                mean_act = com.get("mean_actual_krw", "—")
+                lines.append(
+                    f"| {h} | {cell['targets']} | {com['n']} ({com['regions']}) | {mean_act} | "
+                    + " | ".join(parts)
+                    + f" | {_fmt(cell['common_stable_markets'])}"
+                    + f" / {_fmt(cell['common_changed_markets'])} |"
+                )
+            lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
