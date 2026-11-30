@@ -1,0 +1,106 @@
+"""``baseline-compare``: offline, opt-in baseline comparison on a frozen MARKET snapshot.
+
+Reads only local files (no network, no credentials, no database) and writes aggregate
+results to ``--out-dir`` (git-ignored ``reports/`` by default). The snapshot is never
+modified; its checksums are verified against its manifest before and after the run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import date
+from pathlib import Path
+
+EXIT_OK = 0
+EXIT_USAGE = 2
+EXIT_INPUT = 3
+
+DEFAULT_OUT_DIR = Path("reports/baseline_comparison")
+
+
+def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    p = subparsers.add_parser(
+        "baseline-compare",
+        help="Offline baseline forecast comparison on a frozen MARKET snapshot (opt-in).",
+        description=(
+            "Aggregate the frozen MARKET snapshot with the provisional region median rule and "
+            "run a chronological rolling-origin backtest of baseline models. Local files only: "
+            "no network, no credentials, no database. The snapshot is read-only and verified "
+            "against its manifest checksums before and after the run. Exit status: 0 done, "
+            "2 usage error, 3 snapshot missing/checksum mismatch/invariant violation."
+        ),
+    )
+    p.add_argument("--snapshot-dir", type=Path, required=True, help="Frozen snapshot directory.")
+    p.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_OUT_DIR,
+        help=f"Output directory for aggregate results (default: {DEFAULT_OUT_DIR}).",
+    )
+    p.add_argument("--train-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    p.add_argument("--test-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    p.add_argument(
+        "--horizons", default=None, help="Comma-separated horizons in days (default 1,7,14,28)."
+    )
+    p.add_argument(
+        "--lags",
+        default=None,
+        help="Comma-separated availability lags in days; first is primary (default 1,3).",
+    )
+
+
+def _ints(text: str) -> tuple[int, ...]:
+    values = tuple(int(x) for x in text.split(",") if x.strip())
+    if not values or any(v < 1 for v in values) or len(set(values)) != len(values):
+        raise ValueError("expected distinct positive integers")
+    return values
+
+
+def run(args: argparse.Namespace) -> int:
+    # Imported lazily so other commands never load the experiment code.
+    from agrihungry_ml.models import backtest as bt
+    from agrihungry_ml.preprocessing.region_daily import AggregationError
+
+    try:
+        horizons = _ints(args.horizons) if args.horizons else bt.DEFAULT_HORIZONS
+        lags = _ints(args.lags) if args.lags else bt.DEFAULT_LAGS
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    snapshot = args.snapshot_dir.resolve()
+    out_dir = args.out_dir.resolve()
+    if out_dir == snapshot or snapshot in out_dir.parents:
+        print("error: --out-dir must not be inside the snapshot directory", file=sys.stderr)
+        return EXIT_USAGE
+    kwargs = {}
+    if args.train_end:
+        kwargs["train_end"] = args.train_end
+    if args.test_end:
+        kwargs["test_end"] = args.test_end
+    try:
+        result = bt.run_experiment(snapshot, horizons=horizons, lags=lags, **kwargs)
+    except (bt.SnapshotError, AggregationError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_INPUT
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    target = out_dir / result["input"]["snapshot_id"]
+    target.mkdir(parents=True, exist_ok=True)
+    json_path = target / "baseline_comparison.json"
+    md_path = target / "baseline_comparison.md"
+    json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
+    md_path.write_text(bt.render_markdown(result), encoding="utf-8", newline="\n")
+    d = result["data"]
+    print(f"snapshot: {result['input']['snapshot_id']} rows={result['input']['market_rows']}")
+    print(f"aggregates: {d['aggregates']} {d['by_status']} series={d['series']}")
+    for r in result["runs"]:
+        print(
+            f"lag {r['lag_days']}: train targets={r['train_targets']} test tasks={r['test_tasks']}"
+        )
+    print(f"json: {json_path}")
+    print(f"markdown: {md_path}")
+    print("note: offline only; snapshot checksums unchanged after run.")
+    return EXIT_OK

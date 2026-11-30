@@ -1,0 +1,401 @@
+"""Deterministic synthetic tests for the region daily aggregate and the baseline backtest."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import math
+from datetime import date, timedelta
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from agrihungry_ml.cli import main
+from agrihungry_ml.models import backtest as bt
+from agrihungry_ml.models.baselines import (
+    MeanReversion,
+    Persistence,
+    RollingObserved,
+    SeasonalNaive,
+    SeriesHistory,
+)
+from agrihungry_ml.preprocessing.region_daily import (
+    REQUIRED_COLUMNS,
+    STATUS_MISSING,
+    STATUS_TRADED,
+    AggregationError,
+    SeriesKey,
+    aggregate,
+    exact_median,
+)
+
+ITEMS = {
+    "onion": ("200", "245", "00", "1kg"),
+    "cabbage": ("200", "211", "03", "1포기"),
+}
+
+
+def row(
+    day: str,
+    price: int | None,
+    *,
+    item: str = "onion",
+    country: str = "3311",
+    market: str = "A",
+    code: str = "0330001",
+    code_status: str = "OFFICIAL_TABLE",
+    unit: str | None = None,
+    kind: str | None = None,
+    rank: str = "04",
+    status: str | None = None,
+) -> dict[str, str]:
+    cat, itm, knd, unt = ITEMS[item]
+    if code_status == "UNKNOWN":
+        code = ""
+    return {
+        "item_key": item,
+        "request_country_code": country,
+        "request_category_code": cat,
+        "request_item_code": itm,
+        "request_kind_code": kind or knd,
+        "request_rank_code": rank,
+        "unit": unit or unt,
+        "row_type": "MARKET",
+        "date_status": "VALID",
+        "obs_date": day,
+        "src_marketname": market,
+        "market_code": code,
+        "market_code_status": code_status,
+        "price_status": status or ("VALID" if price is not None else "DASH"),
+        "price_krw": "" if price is None else str(price),
+    }
+
+
+def only(series: dict[SeriesKey, list]) -> list:
+    assert len(series) == 1
+    return next(iter(series.values()))
+
+
+# --- aggregation ---------------------------------------------------------------------------
+
+
+def test_exact_median_odd_even_and_half() -> None:
+    assert exact_median([3, 1, 2]) == 2
+    assert exact_median([933, 5330]) == Fraction(6263, 2)
+    assert exact_median([10, 1, 4, 100]) == 7  # robust to the outlier, unlike the mean
+
+
+def test_unknown_market_included_not_merged() -> None:
+    rows = [
+        row("2026-07-20", 1000, market="C-유통", code_status="UNKNOWN"),
+        row("2026-07-20", 3000, market="C-유통", code="0350401"),  # same name, official
+        row("2026-07-21", 1500, market="C-유통", code_status="UNKNOWN"),
+    ]
+    aggs = only(aggregate(rows))
+    assert aggs[0].valid_market_count == 2  # two distinct markets, not merged
+    assert aggs[0].unknown_valid_count == 1
+    assert aggs[0].price == 2000
+    assert aggs[1].price == 1500 and aggs[1].unknown_valid_count == 1  # UNKNOWN-only day kept
+
+
+def test_dash_excluded_from_median_and_all_dash_is_missing() -> None:
+    rows = [
+        row("2026-01-02", 1000, market="A"),
+        row("2026-01-02", None, market="B", code="0330002"),
+        row("2026-01-03", None, market="A"),
+        row("2026-01-03", None, market="B", code="0330002"),
+    ]
+    first, second = only(aggregate(rows))
+    assert first.price == 1000 and first.dash_count == 1 and first.status == STATUS_TRADED
+    assert second.price is None and second.status == STATUS_MISSING and second.dash_count == 2
+    assert second.valid_market_count == 0
+
+
+def test_no_calendar_filling() -> None:
+    aggs = only(aggregate([row("2026-01-02", 1), row("2026-01-09", 2)]))
+    assert [a.obs_date.isoformat() for a in aggs] == ["2026-01-02", "2026-01-09"]
+
+
+@pytest.mark.parametrize(
+    ("bad", "code"),
+    [
+        (row("2026-01-02", 0), "NONPOSITIVE_PRICE"),
+        (row("2026-01-02", None, status="VALID"), "VALID_WITHOUT_INTEGER_PRICE"),
+        ({**row("2026-01-02", None), "price_krw": "5"}, "DASH_WITH_PRICE"),
+        ({**row("2026-01-02", 5), "row_type": "SOURCE_AVERAGE"}, "NOT_MARKET_ROW"),
+        ({**row("2026-01-02", 5), "date_status": "OUT_OF_RANGE"}, "DATE_NOT_VALID"),
+        ({**row("2026-01-02", 5), "price_status": "ZERO"}, "UNKNOWN_PRICE_STATUS"),
+        (row("2026-01-02", 5, unit=" "), "EMPTY_UNIT"),
+        ({**row("2026-01-02", 5, code_status="UNKNOWN"), "market_code": "1"}, "UNKNOWN_MARKET"),
+    ],
+)
+def test_invariant_violations_are_refused(bad: dict[str, str], code: str) -> None:
+    with pytest.raises(AggregationError, match=code):
+        aggregate([bad])
+
+
+def test_missing_column_and_duplicate_market_day_refused() -> None:
+    broken = row("2026-01-02", 5)
+    del broken["unit"]
+    with pytest.raises(AggregationError, match="MISSING_COLUMNS"):
+        aggregate([broken])
+    with pytest.raises(AggregationError, match="DUPLICATE_MARKET_DAY"):
+        aggregate([row("2026-01-02", 5), row("2026-01-02", 5)])
+    assert set(REQUIRED_COLUMNS) == set(row("2026-01-02", 1))
+
+
+def test_units_varieties_grades_and_regions_are_separate_series() -> None:
+    rows = [
+        row("2026-01-02", 1000),
+        row("2026-01-02", 9000, unit="20kg"),
+        row("2026-01-02", 1100, kind="01"),
+        row("2026-01-02", 1200, rank="05"),
+        row("2026-01-02", 1300, country="3511"),
+    ]
+    series = aggregate(rows)
+    assert len(series) == 5
+    assert all(len(v) == 1 and v[0].valid_market_count == 1 for v in series.values())
+    groups = {bt.item_group(k) for k in series}
+    assert len(groups) == 4  # region is not part of the reporting group, unit/kind/rank are
+
+
+# --- leakage boundary and models ------------------------------------------------------------
+
+
+def _history(points: dict[str, float]) -> SeriesHistory:
+    rows = [row(d, int(p)) for d, p in sorted(points.items())]
+    return SeriesHistory(only(aggregate(rows)))
+
+
+def _daily(start: date, days: int, f) -> dict[str, float]:  # noqa: ANN001
+    return {(start + timedelta(days=i)).isoformat(): f(i) for i in range(days)}
+
+
+def test_available_history_hides_future() -> None:
+    h = _history({"2026-01-01": 100, "2026-01-02": 200, "2026-01-05": 900})
+    view = h.until(date(2026, 1, 3))
+    assert len(view) == 2
+    assert view.last()[:2] == (date(2026, 1, 2), 200.0)
+    assert view.window(date(2025, 12, 1)) == [100.0, 200.0]
+    assert view.nearest(date(2026, 1, 5), 3) == 200.0  # 01-05 exists but is after cutoff
+    assert h.until(date(2025, 12, 31)).last() is None
+
+
+@pytest.mark.parametrize(
+    "model",
+    [Persistence(), RollingObserved("mean"), RollingObserved("median"), SeasonalNaive()],
+    ids=lambda m: m.name,
+)
+def test_predictions_do_not_depend_on_future_values(model) -> None:  # noqa: ANN001
+    base = _daily(date(2025, 1, 1), 500, lambda i: 1000 + (i * 37) % 400)
+    cutoff = date(2026, 3, 1)
+    target = date(2026, 3, 8)
+    perturbed = {d: (p * 50 if d > cutoff.isoformat() else p) for d, p in base.items()}
+    a = model.predict(_history(base).until(cutoff), target)
+    b = model.predict(_history(perturbed).until(cutoff), target)
+    assert a is not None and a == b
+
+
+def test_persistence_staleness_and_rolling_min_obs() -> None:
+    h = _history({"2026-01-01": 100, "2026-01-02": 110})
+    assert Persistence(max_age_days=7).predict(h.until(date(2026, 1, 9)), date(2026, 1, 10)) == 110
+    assert (
+        Persistence(max_age_days=7).predict(h.until(date(2026, 1, 10)), date(2026, 1, 11)) is None
+    )
+    assert (
+        RollingObserved("mean", 28, 3).predict(h.until(date(2026, 1, 9)), date(2026, 1, 10)) is None
+    )
+    h3 = _history({"2026-01-01": 100, "2026-01-02": 110, "2026-01-20": 400})
+    assert (
+        RollingObserved("mean", 28, 3).predict(h3.until(date(2026, 1, 20)), date(2026, 2, 1))
+        == 610 / 3
+    )
+    assert (
+        RollingObserved("median", 28, 3).predict(h3.until(date(2026, 1, 20)), date(2026, 2, 1))
+        == 110
+    )
+    # window is in calendar days ending at cutoff: 01-01 drops out on 01-29
+    assert (
+        RollingObserved("mean", 28, 2).predict(h3.until(date(2026, 1, 29)), date(2026, 2, 1)) == 255
+    )
+
+
+def test_seasonal_naive_tolerance_and_tie_prefers_earlier() -> None:
+    h = _history({"2025-01-04": 100, "2025-01-08": 300})
+    target = date(2026, 1, 5)  # minus 364 days = 2025-01-06
+    model = SeasonalNaive(tolerance_days=2)
+    assert model.predict(h.until(date(2026, 1, 1)), target) == 100  # both 2 days away
+    assert SeasonalNaive(tolerance_days=1).predict(h.until(date(2026, 1, 1)), target) is None
+
+
+def test_mean_reversion_fit_recovers_line_and_respects_min_train() -> None:
+    model = MeanReversion(Persistence(), RollingObserved(), min_train=3)
+    pts = [(x / 10, 0.05 - 0.5 * x / 10) for x in range(-5, 6)]
+    model.fit({("g", 7): pts, ("small", 7): pts[:2]})
+    p = model.params[("g", 7)]
+    assert math.isclose(p.intercept, 0.05, abs_tol=1e-12)
+    assert math.isclose(p.slope, -0.5, abs_tol=1e-12)
+    assert ("small", 7) not in model.params
+    with pytest.raises(RuntimeError):
+        MeanReversion(Persistence(), RollingObserved()).predict_group(None, date.today(), ("g", 1))  # type: ignore[arg-type]
+
+
+# --- tasks, split and backtest ---------------------------------------------------------------
+
+
+def test_make_tasks_alignment_and_missing_targets_not_scored() -> None:
+    rows = [
+        row("2026-01-01", 100),
+        row("2026-01-05", 110),
+        row("2026-01-06", None),  # MISSING: no task
+        row("2026-01-12", 120),
+    ]
+    series = aggregate(rows)
+    tasks = bt.make_tasks(series, [1, 7], 2, date(2026, 1, 2), date(2026, 1, 31), date(2026, 1, 2))
+    got = sorted(
+        (t.target.isoformat(), t.horizon, t.base.isoformat(), t.cutoff.isoformat()) for t in tasks
+    )
+    assert got == [
+        ("2026-01-05", 1, "2026-01-04", "2026-01-02"),
+        ("2026-01-12", 1, "2026-01-11", "2026-01-09"),
+        ("2026-01-12", 7, "2026-01-05", "2026-01-03"),
+    ]  # 2026-01-05 h7 dropped: origin before origin_min
+    assert all(t.cutoff < t.target for t in tasks)
+    with pytest.raises(ValueError):
+        bt.make_tasks(series, [0], 1, date(2026, 1, 1), date(2026, 1, 31), date.min)
+
+
+def _synthetic_rows(perturb_after: date | None = None) -> list[dict[str, str]]:
+    rows = []
+    start = date(2023, 1, 2)
+    for i in range(730):
+        d = start + timedelta(days=i)
+        if d.weekday() >= 5:
+            continue  # weekends: no source rows
+        for country, offset in (("3311", 0), ("3511", 50)):
+            price = 1000 + offset + (i * 13) % 200
+            if perturb_after and d > perturb_after:
+                price *= 7
+            rows.append(row(d.isoformat(), price, country=country))
+            rows.append(row(d.isoformat(), price + 20, country=country, market="B", code="2"))
+        if d.month in (10, 11, 12):  # seasonal item with a second unit
+            rows.append(row(d.isoformat(), 3000 + (i % 50), item="cabbage"))
+    return rows
+
+
+def test_backtest_fit_ignores_test_period_and_origins_after_train_end() -> None:
+    train_end = date(2024, 6, 30)
+    kwargs = {"train_end": train_end, "test_end": date(2024, 12, 31), "horizons": (1, 7), "lag": 1}
+    clean = bt.run_backtest(aggregate(_synthetic_rows()), **kwargs)
+    perturbed = bt.run_backtest(aggregate(_synthetic_rows(perturb_after=train_end)), **kwargs)
+    assert clean["fitted_mean_reversion"] == perturbed["fitted_mean_reversion"]
+    assert clean["fitted_mean_reversion"]  # something was fit
+    assert clean["test_start"] == "2024-07-01"
+    assert clean["results"] != perturbed["results"]  # test actuals do matter for evaluation
+
+
+def test_backtest_coverage_common_cohort_and_units_not_pooled() -> None:
+    result = bt.run_backtest(
+        aggregate(_synthetic_rows()),
+        train_end=date(2024, 6, 30),
+        test_end=date(2024, 12, 31),
+        horizons=(1, 28),
+        lag=1,
+    )
+    groups = set(result["results"])
+    assert any("/1kg" in g for g in groups) and any("/1포기" in g for g in groups)
+    for by_h in result["results"].values():
+        for cell in by_h.values():
+            n_common = cell["common"]["n"]
+            for m, own in cell["models"].items():
+                assert own["predicted"] <= cell["targets"]
+                assert n_common <= own["predicted"]
+                assert own["coverage"] == round(own["predicted"] / cell["targets"], 2)
+                assert m in cell["common"]["models"]
+            stable = cell["common_stable_markets"]["n"]
+            assert stable + cell["common_changed_markets"]["n"] == n_common
+    # seasonal item: season start after a long gap -> persistence abstains at h=28
+    cab = next(v for g, v in result["results"].items() if g.startswith("cabbage"))
+    assert cab["28"]["models"]["persistence"]["coverage"] < 1
+    assert cab["28"]["models"]["seasonal_naive_52w"]["predicted"] > 0
+    # persistence is the reference: relative MAE exactly 1 whenever the cohort is non-empty
+    onion = next(v for g, v in result["results"].items() if g.startswith("onion"))
+    assert onion["1"]["common"]["models"]["persistence"]["rel_mae_vs_persistence"] == 1.0
+
+
+# --- snapshot IO, raw immutability, CLI ---------------------------------------------------
+
+
+def _write_snapshot(path: Path, rows: list[dict[str, str]]) -> Path:
+    path.mkdir(parents=True)
+    with (path / "market_rows.csv").open("w", encoding="utf-8", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    sha = hashlib.sha256((path / "market_rows.csv").read_bytes()).hexdigest()
+    manifest = {
+        "snapshot_id": "synthetic_v1",
+        "outputs_sha256": {"market_rows.csv": sha},
+        "counts": {"market_rows": len(rows)},
+    }
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return path
+
+
+def _tree_hashes(path: Path) -> dict[str, str]:
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(path.iterdir())}
+
+
+def test_checksum_mismatch_and_missing_snapshot(tmp_path: Path) -> None:
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows()[:50])
+    with (snap / "market_rows.csv").open("a", encoding="utf-8") as fh:
+        fh.write("\n")
+    with pytest.raises(bt.SnapshotError, match="CHECKSUM_MISMATCH"):
+        bt.load_snapshot(snap)
+    with pytest.raises(bt.SnapshotError, match="SNAPSHOT_FILES_MISSING"):
+        bt.load_snapshot(tmp_path / "absent")
+
+
+def test_cli_end_to_end_deterministic_and_raw_unchanged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows())
+    before = _tree_hashes(snap)
+    args = [
+        "baseline-compare",
+        "--snapshot-dir",
+        str(snap),
+        "--train-end",
+        "2024-06-30",
+        "--test-end",
+        "2024-12-31",
+        "--horizons",
+        "1,7",
+        "--lags",
+        "1,2",
+    ]
+    assert main([*args, "--out-dir", str(tmp_path / "out1")]) == 0
+    assert main([*args, "--out-dir", str(tmp_path / "out2")]) == 0
+    assert _tree_hashes(snap) == before
+    for name in ("baseline_comparison.json", "baseline_comparison.md"):
+        a = (tmp_path / "out1" / "synthetic_v1" / name).read_bytes()
+        assert a == (tmp_path / "out2" / "synthetic_v1" / name).read_bytes()
+    result = json.loads(
+        (tmp_path / "out1" / "synthetic_v1" / "baseline_comparison.json").read_text("utf-8")
+    )
+    assert result["input"]["file_sha256"] == before
+    assert [r["lag_days"] for r in result["runs"]] == [1, 2]
+    assert "offline only" in capsys.readouterr().out
+
+
+def test_cli_refuses_output_inside_snapshot_and_bad_args(tmp_path: Path) -> None:
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows()[:50])
+    before = _tree_hashes(snap)
+    assert (
+        main(["baseline-compare", "--snapshot-dir", str(snap), "--out-dir", str(snap / "x")]) == 2
+    )
+    assert main(["baseline-compare", "--snapshot-dir", str(snap), "--horizons", "0"]) == 2
+    assert main(["baseline-compare", "--snapshot-dir", str(tmp_path / "absent")]) == 3
+    assert _tree_hashes(snap) == before

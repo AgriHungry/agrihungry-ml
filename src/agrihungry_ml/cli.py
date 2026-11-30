@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from agrihungry_ml import __version__, collect_cli
+from agrihungry_ml import __version__, collect_cli, experiment_cli
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
 
 if TYPE_CHECKING:
@@ -130,6 +130,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--send", action="store_true", help="Actually send the request (default: plan only)."
     )
     collect_cli.add_parsers(subparsers)
+    experiment_cli.add_parser(subparsers)
     return parser
 
 
@@ -315,5 +316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return collect_cli.run_report(args)
     if args.command == "kamis-freeze-market":
         return collect_cli.run_freeze(args)
+    if args.command == "baseline-compare":
+        return experiment_cli.run(args)
     parser.print_help(sys.stderr)
     return EXIT_USAGE
