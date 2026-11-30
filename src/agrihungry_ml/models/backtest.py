@@ -8,7 +8,13 @@ Design (SCRUM-43/68 exploratory comparison, not a production model):
   = base_date - availability lag (assumption: day d usable from day d + lag).
 * test cohort: targets in ``[train_end + 1, test_end]`` whose base date is also after
   ``train_end``; so every test forecast is issued after the training period closed.
-* fitting uses training-period targets only (``target <= train_end``).
+* the fitted model is fit **once** and used for every test origin, so its training labels
+  must be available at the *first* test origin ``test_start = train_end + 1``. Under the
+  date-level availability rule a label for target day T is available at origin o iff
+  ``T <= o - lag`` (inclusive). Hence the fit uses only targets
+  ``T <= fit_label_cutoff = test_start - lag`` (all regions, all horizons); for ``lag > 1``
+  the last ``lag - 1`` training days are neither fit labels nor test targets. Training
+  features are cut off at each training task's own ``base - lag`` (< T).
 * metrics are reported per item identity + unit (never pooled across price units) and per
   horizon. The primary comparison is the common cohort where every model forecasts.
 """
@@ -193,6 +199,45 @@ def data_summary(series: dict[SeriesKey, list[DailyAggregate]]) -> dict[str, Any
     }
 
 
+def fit_label_cutoff(first_origin: date, lag: int) -> date:
+    """Last target date whose label is available at ``first_origin`` (inclusive).
+
+    Date-level rule: the observation of day d is usable from day ``d + lag``; intraday
+    publication times are unknown and not modelled.
+    """
+    if lag < 1:
+        raise ValueError("LAG_AND_HORIZON_MUST_BE_POSITIVE")
+    return first_origin - timedelta(days=lag)
+
+
+def fit_mean_reversion(
+    model: MeanReversion,
+    series: dict[SeriesKey, list[DailyAggregate]],
+    histories: dict[SeriesKey, SeriesHistory],
+    horizons: Sequence[int],
+    lag: int,
+    label_cutoff: date,
+) -> list[Task]:
+    """Fit ``model`` on targets ``<= label_cutoff`` only; return the training tasks used.
+
+    Every label (any region) and every feature (cut off at ``target - h - lag``) is on or
+    before ``label_cutoff``, so the fit cannot see anything unavailable at an origin
+    ``>= label_cutoff + lag``.
+    """
+    first = min(a.obs_date for v in series.values() for a in v)
+    train_tasks = make_tasks(series, horizons, lag, first, label_cutoff, date.min)
+    if any(t.target > label_cutoff or t.cutoff >= t.target for t in train_tasks):
+        raise AssertionError("TRAIN_LABEL_AFTER_FIT_LABEL_CUTOFF")
+    samples: dict[tuple[str, int], list[tuple[float, float]]] = defaultdict(list)
+    for t in train_tasks:
+        feats = model.features(histories[t.key].until(t.cutoff), t.target)
+        if feats is not None:
+            last, x = feats
+            samples[(item_group(t.key), t.horizon)].append((x, math.log(t.actual / last)))
+    model.fit(samples)
+    return train_tasks
+
+
 def run_backtest(
     series: dict[SeriesKey, list[DailyAggregate]],
     *,
@@ -207,23 +252,17 @@ def run_backtest(
     roll_median = RollingObserved("median")
     seasonal = SeasonalNaive()
     reversion = MeanReversion(persistence=persistence, rolling=roll_mean)
-    first = min(a.obs_date for v in series.values() for a in v)
 
-    # --- fit on training-period targets only -------------------------------------------
-    train_tasks = make_tasks(series, horizons, lag, first, train_end, date.min)
-    if any(t.target > train_end for t in train_tasks):
-        raise AssertionError("TRAIN_TARGET_AFTER_TRAIN_END")
-    samples: dict[tuple[str, int], list[tuple[float, float]]] = defaultdict(list)
-    for t in train_tasks:
-        feats = reversion.features(histories[t.key].until(t.cutoff), t.target)
-        if feats is not None:
-            last, x = feats
-            samples[(item_group(t.key), t.horizon)].append((x, math.log(t.actual / last)))
-    reversion.fit(samples)
+    test_start = train_end + timedelta(days=1)
+    label_cutoff = fit_label_cutoff(test_start, lag)
+
+    # --- fit on labels available at the first test origin only ---------------------------
+    train_tasks = fit_mean_reversion(reversion, series, histories, horizons, lag, label_cutoff)
 
     # --- evaluate ---------------------------------------------------------------------
-    test_start = train_end + timedelta(days=1)
     tasks = make_tasks(series, horizons, lag, test_start, test_end, test_start)
+    if any(t.cutoff < label_cutoff for t in tasks):
+        raise AssertionError("TEST_ORIGIN_BEFORE_FIT_LABELS_AVAILABLE")
     names = [persistence.name, roll_mean.name, roll_median.name, seasonal.name, reversion.name]
     preds: list[dict[str, float | None]] = []
     for t in tasks:
@@ -285,6 +324,7 @@ def run_backtest(
     return {
         "lag_days": lag,
         "test_start": test_start.isoformat(),
+        "fit_label_cutoff": label_cutoff.isoformat(),
         "train_targets": len(train_tasks),
         "test_tasks": len(tasks),
         "models": names,
@@ -394,9 +434,12 @@ def run_experiment(
             "target": "observed TRADED region daily median (empirical, market set varies); "
             "MISSING and no-source days are not scored",
             "availability_assumption": "observation of day d usable from base date d+lag "
-            "(historical replay assumption; actual publication/revision times unknown)",
-            "split": f"train targets <= {train_end.isoformat()}; test targets and origins in "
-            f"[{test_start.isoformat()}, {test_end.isoformat()}]",
+            "(date-level, inclusive; historical replay assumption; actual publication/revision "
+            "times unknown)",
+            "split": f"train period ends {train_end.isoformat()}; test targets and origins in "
+            f"[{test_start.isoformat()}, {test_end.isoformat()}]; fitted model uses only "
+            f"targets <= {test_start.isoformat()} - lag (labels available at the first test "
+            "origin), see runs[].fit_label_cutoff",
             "horizons_days": list(horizons),
             "primary_lag_days": lags[0],
             "models": {
@@ -406,7 +449,8 @@ def run_experiment(
                 "rolling_median_28d": "median of the same window, >=3 obs",
                 "seasonal_naive_52w": "observed aggregate nearest target-364d within +-3 days",
                 "mean_reversion_fitted": "last*exp(a+b*log(last/rolling_mean_28d)), OLS per item "
-                "group+horizon on train targets, >=30 samples",
+                "group+horizon (regions pooled), fit once on targets <= fit_label_cutoff, "
+                ">=30 samples",
             },
         },
         "data": data_summary(series),
@@ -447,6 +491,12 @@ def render_markdown(result: dict[str, Any]) -> str:
         lag = run["lag_days"]
         names = run["models"]
         lines += [f"## availability lag {lag} day(s)", ""]
+        lines += [
+            f"Fitted model labels: targets <= {run['fit_label_cutoff']} "
+            f"(available at the first test origin {run['test_start']}); "
+            f"{run['train_targets']} training tasks.",
+            "",
+        ]
         lines += ["Groups (item units) where model MAE < persistence on the common cohort:", ""]
         lines += ["| h | " + " | ".join(SHORT[m] for m in names if m != BASELINE) + " |"]
         lines += ["| --- |" + " --- |" * (len(names) - 1)]

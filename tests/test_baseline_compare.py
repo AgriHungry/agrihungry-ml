@@ -296,6 +296,124 @@ def test_backtest_fit_ignores_test_period_and_origins_after_train_end() -> None:
     assert clean["results"] != perturbed["results"]  # test actuals do matter for evaluation
 
 
+BOUNDARY_TRAIN_END = date(2024, 7, 3)  # Wednesday; synthetic rows exist on weekdays only
+BOUNDARY_HORIZONS = (1, 7)
+
+
+def _scale_days(
+    rows: list[dict[str, str]], days: set[date], factor: int, countries: tuple[str, ...]
+) -> list[dict[str, str]]:
+    out = []
+    for r in rows:
+        if date.fromisoformat(r["obs_date"]) in days and r["request_country_code"] in countries:
+            r = {**r, "price_krw": str(int(r["price_krw"]) * factor)}
+        out.append(r)
+    return out
+
+
+def _fit_and_first_origin(rows: list[dict[str, str]], lag: int):  # noqa: ANN202
+    """Fit as the backtest does and forecast from the first test origin."""
+    series = aggregate(rows)
+    hist = {k: SeriesHistory(v) for k, v in series.items()}
+    model = MeanReversion(Persistence(), RollingObserved("mean"))
+    first_origin = BOUNDARY_TRAIN_END + timedelta(days=1)
+    label_cutoff = bt.fit_label_cutoff(first_origin, lag)
+    train = bt.fit_mean_reversion(model, series, hist, BOUNDARY_HORIZONS, lag, label_cutoff)
+    view_cutoff = first_origin - timedelta(days=lag)
+    preds = {
+        (k, h): model.predict_group(
+            hist[k].until(view_cutoff), first_origin + timedelta(days=h), (bt.item_group(k), h)
+        )
+        for k in sorted(hist)
+        for h in BOUNDARY_HORIZONS
+    }
+    return model.params, preds, train, label_cutoff
+
+
+def test_fit_label_cutoff_semantics_inclusive() -> None:
+    first_origin = date(2024, 7, 4)
+    assert bt.fit_label_cutoff(first_origin, 1) == date(2024, 7, 3)  # = train_end
+    assert bt.fit_label_cutoff(first_origin, 3) == date(2024, 7, 1)  # 07-02, 07-03 unavailable
+    with pytest.raises(ValueError):
+        bt.fit_label_cutoff(first_origin, 0)
+
+
+@pytest.mark.parametrize("countries", [("3311",), ("3511",), ("3311", "3511")])
+def test_lag3_fit_ignores_labels_unavailable_at_first_origin(countries: tuple[str, ...]) -> None:
+    """Training-period labels after first_origin - lag must not influence the fixed fit.
+
+    Independent of run_backtest's own assertions: mutates the last two training days
+    (inside the training period, but published after the first test origin under lag 3),
+    in one or all regions (the fit pools regions).
+    """
+    lag = 3
+    unavailable = {BOUNDARY_TRAIN_END - timedelta(days=1), BOUNDARY_TRAIN_END}
+    clean = _synthetic_rows()
+    mutated = _scale_days(clean, unavailable, 7, countries)
+    assert mutated != clean
+    p0, f0, train0, cutoff = _fit_and_first_origin(clean, lag)
+    p1, f1, train1, _ = _fit_and_first_origin(mutated, lag)
+    assert cutoff == date(2024, 7, 1)
+    assert p0 and p0 == p1  # exact, unrounded parameters
+    assert any(v is not None for v in f0.values()) and f0 == f1
+    assert max(t.target for t in train0) == cutoff
+    assert all(t.cutoff < t.target <= cutoff for t in train0 + train1)
+    # through the public entry point as well
+    kwargs = {
+        "train_end": BOUNDARY_TRAIN_END,
+        "test_end": date(2024, 12, 31),
+        "horizons": BOUNDARY_HORIZONS,
+        "lag": lag,
+    }
+    a = bt.run_backtest(aggregate(clean), **kwargs)
+    b = bt.run_backtest(aggregate(mutated), **kwargs)
+    assert a["fit_label_cutoff"] == "2024-07-01"
+    assert a["fitted_mean_reversion"] == b["fitted_mean_reversion"]
+
+
+@pytest.mark.parametrize(
+    ("lag", "available_day"),
+    [(3, date(2024, 7, 1)), (1, BOUNDARY_TRAIN_END)],
+)
+def test_available_boundary_label_does_affect_fit(lag: int, available_day: date) -> None:
+    """Contrast: the last label available at the first origin is used (inclusive)."""
+    clean = _synthetic_rows()
+    mutated = _scale_days(clean, {available_day}, 7, ("3311", "3511"))
+    p0, _, train, cutoff = _fit_and_first_origin(clean, lag)
+    p1, _, _, _ = _fit_and_first_origin(mutated, lag)
+    assert cutoff == available_day
+    assert any(t.target == available_day for t in train)
+    assert p0 != p1
+
+
+def test_lag1_first_test_day_label_does_not_affect_fit() -> None:
+    clean = _synthetic_rows()
+    first_origin = BOUNDARY_TRAIN_END + timedelta(days=1)
+    mutated = _scale_days(clean, {first_origin}, 7, ("3311", "3511"))
+    p0, f0, _, _ = _fit_and_first_origin(clean, 1)
+    p1, f1, _, _ = _fit_and_first_origin(mutated, 1)
+    assert p0 == p1 and f0 == f1
+
+
+@pytest.mark.parametrize("lag", [1, 3])
+def test_every_test_origin_sees_all_fit_labels(lag: int) -> None:
+    series = aggregate(_synthetic_rows())
+    result = bt.run_backtest(
+        series,
+        train_end=BOUNDARY_TRAIN_END,
+        test_end=date(2024, 12, 31),
+        horizons=BOUNDARY_HORIZONS,
+        lag=lag,
+    )
+    cutoff = date.fromisoformat(result["fit_label_cutoff"])
+    test_start = date.fromisoformat(result["test_start"])
+    assert cutoff == test_start - timedelta(days=lag)
+    tasks = bt.make_tasks(
+        series, BOUNDARY_HORIZONS, lag, test_start, date(2024, 12, 31), test_start
+    )
+    assert tasks and min(t.cutoff for t in tasks) == cutoff
+
+
 def test_backtest_coverage_common_cohort_and_units_not_pooled() -> None:
     result = bt.run_backtest(
         aggregate(_synthetic_rows()),
