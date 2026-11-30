@@ -2,11 +2,13 @@
 
 AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입니다.
 
-> **현재 범위 (SCRUM-39 준비 단계)**
-> 이 저장소는 프로젝트 기반(패키지 구조, 설정 로딩, 검증 도구)과 **수집 계획 문서**만 포함합니다.
-> - KAMIS 수집기(collector)는 **아직 구현되지 않았습니다.** 단건 소스 프로브(`kamis-probe`)만 있으며,
->   `--send`를 명시해야만 요청 1건을 보냅니다.
-> - 모델·전처리 구현은 없습니다. 모델 학습은 이후 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
+> **현재 범위 (SCRUM-39 진행 중)**
+> - 단건 소스 프로브(`kamis-probe`), 재개 가능한 직렬 표본 수집기(`kamis-collect`)와 오프라인
+>   정규화·품질 리포트(`kamis-report`)가 있습니다. 둘 다 `--send` 없이는 요청을 보내지 않습니다.
+> - **확장 실수집(4년 × 5지역 × 4품목)은 아직 실행하지 않았습니다.** 4년 커버리지나 SCRUM-39 완료를
+>   의미하지 않습니다. 실측 데이터는 2026-11-30 프로브 4건(춘천·청주 × 배추·사과, 최근 30일)뿐입니다.
+> - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 최종 지원 품목/`itemId`가 아닙니다.
+> - 모델·ML 전처리·DB 구현은 없습니다. 모델 학습은 이후 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
 
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
@@ -73,6 +75,28 @@ uv run agrihungry-ml kamis-probe ... --send
 
 코드는 공식 코드표에서 확인한 값만 사용하십시오. 종료 코드·안전 규칙은 [docs/kamis-source-contract.md](docs/kamis-source-contract.md) 6장.
 
+### KAMIS 표본 수집기 (재개 가능, 직렬)
+
+```powershell
+# 계획만 출력 (기본: 네트워크·인증 정보·파일 쓰기 없음)
+uv run agrihungry-ml kamis-collect --start 2026-10-31 --end 2026-11-29 --run-dir data/raw/kamis_runs/pilot-20261031-20261129
+uv run agrihungry-ml kamis-collect --start 2022-11-30 --end 2026-11-29 --run-dir data/raw/kamis_runs/full-20221130-20261129 --list-queries
+# 실제 전송: 요청 예산 필수. 같은 인자로 다시 실행하면 checkpoint에서 재개합니다.
+uv run agrihungry-ml kamis-collect --start 2026-10-31 --end 2026-11-29 --run-dir data/raw/kamis_runs/pilot-20261031-20261129 --send --max-requests 20
+# 오프라인 재생성 (네트워크·인증 없음, checkpoint 변경 없음, 결과 결정적)
+uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-20261129
+```
+
+- 계획 규모(현재 카탈로그 5지역 × 4품목): 파일럿 30일 = **20건**, 4년(2022-11-30~2026-11-29) = 6구간 × 20 = **120건**.
+- `--catalog`(기본 `config/kamis_sample_catalog.json`), `--regions 3211,3311`, `--items cabbage,apple`로 부분 실행.
+  카탈로그·기간·필터가 바뀌면 같은 run 디렉터리 재개를 거부합니다(새 디렉터리 사용).
+- 산출물: `data/raw/kamis_runs/<run>/`(run.json·catalog.json·checkpoint.json·시도별 원본 raw/),
+  `data/processed/kamis_runs/<run>/`(rows/observations/quarantine CSV, sample_metadata.json),
+  `reports/kamis_runs/<run>/`(quality.csv/json/md). 모두 git 무시.
+- 종료 코드: 0 완료(또는 계획 출력), 5 미완료(예산 소진 또는 `Retry-After` 연기), 3 중단(200/900, 알 수 없는 구조,
+  TLS/출처 오류, 재시도 소진, 산출물 해시 불일치), 1 인증 변수 없음, 2 사용법 오류·run 식별자 불일치.
+- 세부 규칙: [docs/collection-plan.md](docs/collection-plan.md) 9장.
+
 ## 품질 점검 (CI와 동일)
 
 ```powershell
@@ -91,8 +115,10 @@ CI 정의: `.github/workflows/ci.yml` (위 명령 + CLI 스모크 테스트).
 src/agrihungry_ml/
   config.py          # .env.local / 환경변수 로딩 (값은 출력하지 않음)
   cli.py             # agrihungry-ml 명령
-  collection/        # KAMIS 단건 소스 프로브 (수집기 미구현)
-  preprocessing/     # 정규화·품질·ML 전처리 (미구현)
+  collect_cli.py     # kamis-collect / kamis-report 명령
+  collection/        # KAMIS 프로브(전송·sanitize), 표본 카탈로그·계획, 재개형 수집기
+  preprocessing/     # KAMIS 정규화·품질 리포트 (ML 전처리 미구현)
+config/              # 비밀 아닌 KAMIS 표본 카탈로그 (공식 코드표 근거, 잠정)
   models/            # 예측 모델 (미구현, SCRUM-43)
 tests/               # pytest
 docs/                # 수집 계획, 개발 흐름

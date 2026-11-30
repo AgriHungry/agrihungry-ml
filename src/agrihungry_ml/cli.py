@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from agrihungry_ml import __version__
+from agrihungry_ml import __version__, collect_cli
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
 
 EXIT_READY = 0
@@ -84,6 +84,7 @@ def _build_parser() -> argparse.ArgumentParser:
     probe.add_argument(
         "--send", action="store_true", help="Actually send the request (default: plan only)."
     )
+    collect_cli.add_parsers(subparsers)
     return parser
 
 
@@ -185,5 +186,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _check_config(args.env_file)
     if args.command == "kamis-probe":
         return _kamis_probe(args)
+    if args.command == "kamis-collect":
+        return collect_cli.run_collect(args)
+    if args.command == "kamis-report":
+        return collect_cli.run_report(args)
     parser.print_help(sys.stderr)
     return EXIT_USAGE

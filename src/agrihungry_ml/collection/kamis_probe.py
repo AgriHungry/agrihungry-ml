@@ -33,7 +33,8 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
 
@@ -79,14 +80,63 @@ _CODE_RE = re.compile(r"^\d{2,4}$")
 
 
 class ProbeError(Exception):
-    """Failure with a fixed, non-sensitive code. ``str()`` is the code only."""
+    """Failure with a fixed, non-sensitive code. ``str()`` is the code only.
 
-    def __init__(self, code: str) -> None:
+    ``retry_after`` optionally carries a :class:`RetryAfter` parsed from an HTTP 429/503
+    ``Retry-After`` header (never the raw header text).
+    """
+
+    def __init__(self, code: str, retry_after: RetryAfter | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.retry_after = retry_after
 
     def __str__(self) -> str:
         return self.code
+
+
+@dataclass(frozen=True)
+class RetryAfter:
+    """Safe parsed ``Retry-After``: delay seconds, or an absolute UTC time (HTTP-date)."""
+
+    seconds: int | None = None
+    at_utc: datetime | None = None
+
+    def delay_from(self, now: datetime) -> float:
+        """Seconds to wait from aware ``now`` (never negative)."""
+        if self.seconds is not None:
+            return float(self.seconds)
+        if self.at_utc is not None:
+            return max(0.0, (self.at_utc - now).total_seconds())
+        return 0.0
+
+    def as_record(self) -> dict[str, Any]:
+        return {
+            "seconds": self.seconds,
+            "at_utc": self.at_utc.isoformat() if self.at_utc else None,
+        }
+
+
+_RETRY_AFTER_STATUSES = frozenset({429, 503})
+_MAX_RETRY_AFTER_TEXT = 64
+
+
+def parse_retry_after(value: str | None) -> RetryAfter | None:
+    """Parse ``Retry-After`` (delta seconds or HTTP-date). Invalid/absent values yield None."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value or len(value) > _MAX_RETRY_AFTER_TEXT:
+        return None
+    if value.isascii() and value.isdigit():
+        return RetryAfter(seconds=int(value))
+    try:
+        at = parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if at is None or at.tzinfo is None:
+        return None
+    return RetryAfter(at_utc=at.astimezone(UTC))
 
 
 @dataclass(frozen=True)
@@ -266,10 +316,14 @@ def https_fetch(url: str, timeout_s: float, max_bytes: int) -> HttpResult:
     except ProbeError:
         raise
     except urllib.error.HTTPError as exc:
-        # Do not read or keep exc (its url/headers may contain credentials).
+        # Do not keep exc (its url may contain credentials); only the parsed, fixed-shape
+        # Retry-After value is taken from its headers.
         code = exc.code
+        retry_after = None
+        if code in _RETRY_AFTER_STATUSES and exc.headers is not None:
+            retry_after = parse_retry_after(exc.headers.get("Retry-After"))
         exc.close()
-        raise ProbeError(f"HTTP_{code}") from None
+        raise ProbeError(f"HTTP_{code}", retry_after) from None
     except (ssl.SSLError, ssl.CertificateError):
         raise ProbeError("TLS_ERROR") from None
     except TimeoutError:
@@ -423,6 +477,7 @@ class ProbeOutcome:
     artifact: Path | None
     manifest: Path | None
     summary: dict[str, Any]
+    retry_after: RetryAfter | None = None
 
 
 def _timestamp() -> str:
@@ -512,8 +567,10 @@ def run_probe(
         del url
     except ProbeError as exc:
         manifest.update({"outcome": exc.code})
+        if exc.retry_after is not None:
+            manifest["retry_after"] = exc.retry_after.as_record()
         _write_checked(mpath, manifest, secrets)
-        return ProbeOutcome(exc.code, None, True, None, mpath, {})
+        return ProbeOutcome(exc.code, None, True, None, mpath, {}, exc.retry_after)
 
     text = redact_text(result.body.decode("utf-8", errors="replace"), variants)
     manifest.update(
