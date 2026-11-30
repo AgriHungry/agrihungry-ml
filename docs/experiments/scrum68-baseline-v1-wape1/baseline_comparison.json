@@ -45,6 +45,7 @@
   },
   "metric_definitions": {
     "wape": {
+      "denominator": "sum_abs_actual_krw = math.fsum(abs(actual)) as a float, exactly the value the ratio is divided by; not rounded to KRW (half-KRW region medians are kept, a tiny positive sum is never shown as 0); 0.0 only for an exact zero sum, null for an empty sample; JSON uses the shortest round-trip repr",
       "formula": "sum(abs(predicted - actual)) / sum(abs(actual))",
       "note": "on one sample the WAPE ratio between two models equals their MAE ratio; WAPE adds a scale-free level, not new ranking information",
       "null_rules": {
@@ -191,7 +192,7 @@
                     "n": 945,
                     "null_reason": null,
                     "ratio": 0.0303,
-                    "sum_abs_actual_krw": 26510450
+                    "sum_abs_actual_krw": 26510450.0
                   },
                   "wins": 176
                 },
@@ -202,7 +203,7 @@
                     "n": 945,
                     "null_reason": null,
                     "ratio": 0.0257,
-                    "sum_abs_actual_krw": 26510450
+                    "sum_abs_actual_krw": 26510450.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -215,7 +216,7 @@
                     "n": 945,
                     "null_reason": null,
                     "ratio": 0.0527,
-                    "sum_abs_actual_krw": 26510450
+                    "sum_abs_actual_krw": 26510450.0
                   },
                   "wins": 153
                 },
@@ -229,7 +230,7 @@
                     "n": 945,
                     "null_reason": null,
                     "ratio": 0.0523,
-                    "sum_abs_actual_krw": 26510450
+                    "sum_abs_actual_krw": 26510450.0
                   },
                   "wins": 117
                 },
@@ -243,7 +244,7 @@
                     "n": 945,
                     "null_reason": null,
                     "ratio": 0.1361,
-                    "sum_abs_actual_krw": 26510450
+                    "sum_abs_actual_krw": 26510450.0
                   },
                   "wins": 92
                 }
@@ -280,7 +281,7 @@
                   "n": 964,
                   "null_reason": null,
                   "ratio": 0.0304,
-                  "sum_abs_actual_krw": 27024050
+                  "sum_abs_actual_krw": 27024050.0
                 }
               },
               "persistence": {
@@ -291,7 +292,7 @@
                   "n": 973,
                   "null_reason": null,
                   "ratio": 0.0263,
-                  "sum_abs_actual_krw": 27229950
+                  "sum_abs_actual_krw": 27229950.0
                 }
               },
               "rolling_mean_28d": {
@@ -302,7 +303,7 @@
                   "n": 964,
                   "null_reason": null,
                   "ratio": 0.0527,
-                  "sum_abs_actual_krw": 27024050
+                  "sum_abs_actual_krw": 27024050.0
                 }
               },
               "rolling_median_28d": {
@@ -313,7 +314,7 @@
                   "n": 964,
                   "null_reason": null,
                   "ratio": 0.0522,
-                  "sum_abs_actual_krw": 27024050
+                  "sum_abs_actual_krw": 27024050.0
                 }
               },
               "seasonal_naive_52w": {
@@ -324,7 +325,7 @@
                   "n": 966,
                   "null_reason": null,
                   "ratio": 0.137,
-                  "sum_abs_actual_krw": 26978850
+                  "sum_abs_actual_krw": 26978850.0
                 }
               }
             },
@@ -344,7 +345,7 @@
                     "n": 843,
                     "null_reason": null,
                     "ratio": 0.0619,
-                    "sum_abs_actual_krw": 24113400
+                    "sum_abs_actual_krw": 24113400.0
                   },
                   "wins": 317
                 },
@@ -355,7 +356,7 @@
                     "n": 843,
                     "null_reason": null,
                     "ratio": 0.0594,
-                    "sum_abs_actual_krw": 24113400
+                    "sum_abs_actual_krw": 24113400.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -368,7 +369,7 @@
                     "n": 843,
                     "null_reason": null,
                     "ratio": 0.0671,
-                    "sum_abs_actual_krw": 24113400
+                    "sum_abs_actual_krw": 24113400.0
                   },
                   "wins": 291
                 },
@@ -382,7 +383,7 @@
                     "n": 843,
                     "null_reason": null,
                     "ratio": 0.0701,
-                    "sum_abs_actual_krw": 24113400
+                    "sum_abs_actual_krw": 24113400.0
                   },
                   "wins": 207
                 },
@@ -396,7 +397,7 @@
                     "n": 843,
                     "null_reason": null,
                     "ratio": 0.1263,
-                    "sum_abs_actual_krw": 24113400
+                    "sum_abs_actual_krw": 24113400.0
                   },
                   "wins": 210
                 }
@@ -433,7 +434,7 @@
                   "n": 862,
                   "null_reason": null,
                   "ratio": 0.062,
-                  "sum_abs_actual_krw": 24627000
+                  "sum_abs_actual_krw": 24627000.0
                 }
               },
               "persistence": {
@@ -444,7 +445,7 @@
                   "n": 874,
                   "null_reason": null,
                   "ratio": 0.0609,
-                  "sum_abs_actual_krw": 24855800
+                  "sum_abs_actual_krw": 24855800.0
                 }
               },
               "rolling_mean_28d": {
@@ -455,7 +456,7 @@
                   "n": 868,
                   "null_reason": null,
                   "ratio": 0.0704,
-                  "sum_abs_actual_krw": 24744400
+                  "sum_abs_actual_krw": 24744400.0
                 }
               },
               "rolling_median_28d": {
@@ -466,7 +467,7 @@
                   "n": 868,
                   "null_reason": null,
                   "ratio": 0.0732,
-                  "sum_abs_actual_krw": 24744400
+                  "sum_abs_actual_krw": 24744400.0
                 }
               },
               "seasonal_naive_52w": {
@@ -477,7 +478,7 @@
                   "n": 921,
                   "null_reason": null,
                   "ratio": 0.1379,
-                  "sum_abs_actual_krw": 25743650
+                  "sum_abs_actual_krw": 25743650.0
                 }
               }
             },
@@ -497,7 +498,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0738,
-                    "sum_abs_actual_krw": 21994650
+                    "sum_abs_actual_krw": 21994650.0
                   },
                   "wins": 366
                 },
@@ -508,7 +509,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0788,
-                    "sum_abs_actual_krw": 21994650
+                    "sum_abs_actual_krw": 21994650.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -521,7 +522,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0736,
-                    "sum_abs_actual_krw": 21994650
+                    "sum_abs_actual_krw": 21994650.0
                   },
                   "wins": 323
                 },
@@ -535,7 +536,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0744,
-                    "sum_abs_actual_krw": 21994650
+                    "sum_abs_actual_krw": 21994650.0
                   },
                   "wins": 232
                 },
@@ -549,7 +550,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.12,
-                    "sum_abs_actual_krw": 21994650
+                    "sum_abs_actual_krw": 21994650.0
                   },
                   "wins": 246
                 }
@@ -586,7 +587,7 @@
                   "n": 771,
                   "null_reason": null,
                   "ratio": 0.0729,
-                  "sum_abs_actual_krw": 22508250
+                  "sum_abs_actual_krw": 22508250.0
                 }
               },
               "persistence": {
@@ -597,7 +598,7 @@
                   "n": 779,
                   "null_reason": null,
                   "ratio": 0.0792,
-                  "sum_abs_actual_krw": 22663750
+                  "sum_abs_actual_krw": 22663750.0
                 }
               },
               "rolling_mean_28d": {
@@ -608,7 +609,7 @@
                   "n": 783,
                   "null_reason": null,
                   "ratio": 0.0799,
-                  "sum_abs_actual_krw": 22757050
+                  "sum_abs_actual_krw": 22757050.0
                 }
               },
               "rolling_median_28d": {
@@ -619,7 +620,7 @@
                   "n": 783,
                   "null_reason": null,
                   "ratio": 0.0809,
-                  "sum_abs_actual_krw": 22757050
+                  "sum_abs_actual_krw": 22757050.0
                 }
               },
               "seasonal_naive_52w": {
@@ -630,7 +631,7 @@
                   "n": 876,
                   "null_reason": null,
                   "ratio": 0.1406,
-                  "sum_abs_actual_krw": 24531550
+                  "sum_abs_actual_krw": 24531550.0
                 }
               }
             },
@@ -650,7 +651,7 @@
                     "n": 898,
                     "null_reason": null,
                     "ratio": 0.0545,
-                    "sum_abs_actual_krw": 25384700
+                    "sum_abs_actual_krw": 25384700.0
                   },
                   "wins": 326
                 },
@@ -661,7 +662,7 @@
                     "n": 898,
                     "null_reason": null,
                     "ratio": 0.0535,
-                    "sum_abs_actual_krw": 25384700
+                    "sum_abs_actual_krw": 25384700.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -674,7 +675,7 @@
                     "n": 898,
                     "null_reason": null,
                     "ratio": 0.0616,
-                    "sum_abs_actual_krw": 25384700
+                    "sum_abs_actual_krw": 25384700.0
                   },
                   "wins": 295
                 },
@@ -688,7 +689,7 @@
                     "n": 898,
                     "null_reason": null,
                     "ratio": 0.0639,
-                    "sum_abs_actual_krw": 25384700
+                    "sum_abs_actual_krw": 25384700.0
                   },
                   "wins": 214
                 },
@@ -702,7 +703,7 @@
                     "n": 898,
                     "null_reason": null,
                     "ratio": 0.1323,
-                    "sum_abs_actual_krw": 25384700
+                    "sum_abs_actual_krw": 25384700.0
                   },
                   "wins": 189
                 }
@@ -739,7 +740,7 @@
                   "n": 917,
                   "null_reason": null,
                   "ratio": 0.0547,
-                  "sum_abs_actual_krw": 25898300
+                  "sum_abs_actual_krw": 25898300.0
                 }
               },
               "persistence": {
@@ -750,7 +751,7 @@
                   "n": 929,
                   "null_reason": null,
                   "ratio": 0.0551,
-                  "sum_abs_actual_krw": 26136100
+                  "sum_abs_actual_krw": 26136100.0
                 }
               },
               "rolling_mean_28d": {
@@ -761,7 +762,7 @@
                   "n": 918,
                   "null_reason": null,
                   "ratio": 0.0621,
-                  "sum_abs_actual_krw": 25918200
+                  "sum_abs_actual_krw": 25918200.0
                 }
               },
               "rolling_median_28d": {
@@ -772,7 +773,7 @@
                   "n": 918,
                   "null_reason": null,
                   "ratio": 0.0644,
-                  "sum_abs_actual_krw": 25918200
+                  "sum_abs_actual_krw": 25918200.0
                 }
               },
               "seasonal_naive_52w": {
@@ -783,7 +784,7 @@
                   "n": 946,
                   "null_reason": null,
                   "ratio": 0.137,
-                  "sum_abs_actual_krw": 26428700
+                  "sum_abs_actual_krw": 26428700.0
                 }
               }
             },
@@ -805,7 +806,7 @@
                     "n": 146,
                     "null_reason": null,
                     "ratio": 0.0693,
-                    "sum_abs_actual_krw": 519550
+                    "sum_abs_actual_krw": 519550.0
                   },
                   "wins": 43
                 },
@@ -816,7 +817,7 @@
                     "n": 146,
                     "null_reason": null,
                     "ratio": 0.0647,
-                    "sum_abs_actual_krw": 519550
+                    "sum_abs_actual_krw": 519550.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -829,7 +830,7 @@
                     "n": 146,
                     "null_reason": null,
                     "ratio": 0.195,
-                    "sum_abs_actual_krw": 519550
+                    "sum_abs_actual_krw": 519550.0
                   },
                   "wins": 28
                 },
@@ -843,7 +844,7 @@
                     "n": 146,
                     "null_reason": null,
                     "ratio": 0.1675,
-                    "sum_abs_actual_krw": 519550
+                    "sum_abs_actual_krw": 519550.0
                   },
                   "wins": 26
                 },
@@ -857,7 +858,7 @@
                     "n": 146,
                     "null_reason": null,
                     "ratio": 0.3146,
-                    "sum_abs_actual_krw": 519550
+                    "sum_abs_actual_krw": 519550.0
                   },
                   "wins": 19
                 }
@@ -894,7 +895,7 @@
                   "n": 148,
                   "null_reason": null,
                   "ratio": 0.0689,
-                  "sum_abs_actual_krw": 526980
+                  "sum_abs_actual_krw": 526980.0
                 }
               },
               "persistence": {
@@ -905,7 +906,7 @@
                   "n": 157,
                   "null_reason": null,
                   "ratio": 0.063,
-                  "sum_abs_actual_krw": 558015
+                  "sum_abs_actual_krw": 558015.0
                 }
               },
               "rolling_mean_28d": {
@@ -916,7 +917,7 @@
                   "n": 148,
                   "null_reason": null,
                   "ratio": 0.1927,
-                  "sum_abs_actual_krw": 526980
+                  "sum_abs_actual_krw": 526980.0
                 }
               },
               "rolling_median_28d": {
@@ -927,7 +928,7 @@
                   "n": 148,
                   "null_reason": null,
                   "ratio": 0.1658,
-                  "sum_abs_actual_krw": 526980
+                  "sum_abs_actual_krw": 526980.0
                 }
               },
               "seasonal_naive_52w": {
@@ -938,7 +939,7 @@
                   "n": 150,
                   "null_reason": null,
                   "ratio": 0.313,
-                  "sum_abs_actual_krw": 531215
+                  "sum_abs_actual_krw": 531215.0
                 }
               }
             },
@@ -958,7 +959,7 @@
                     "n": 56,
                     "null_reason": null,
                     "ratio": 0.2112,
-                    "sum_abs_actual_krw": 170735
+                    "sum_abs_actual_krw": 170735.0
                   },
                   "wins": 15
                 },
@@ -969,7 +970,7 @@
                     "n": 56,
                     "null_reason": null,
                     "ratio": 0.1711,
-                    "sum_abs_actual_krw": 170735
+                    "sum_abs_actual_krw": 170735.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -982,7 +983,7 @@
                     "n": 56,
                     "null_reason": null,
                     "ratio": 0.3198,
-                    "sum_abs_actual_krw": 170735
+                    "sum_abs_actual_krw": 170735.0
                   },
                   "wins": 12
                 },
@@ -996,7 +997,7 @@
                     "n": 56,
                     "null_reason": null,
                     "ratio": 0.3366,
-                    "sum_abs_actual_krw": 170735
+                    "sum_abs_actual_krw": 170735.0
                   },
                   "wins": 11
                 },
@@ -1010,7 +1011,7 @@
                     "n": 56,
                     "null_reason": null,
                     "ratio": 0.416,
-                    "sum_abs_actual_krw": 170735
+                    "sum_abs_actual_krw": 170735.0
                   },
                   "wins": 14
                 }
@@ -1047,7 +1048,7 @@
                   "n": 56,
                   "null_reason": null,
                   "ratio": 0.2112,
-                  "sum_abs_actual_krw": 170735
+                  "sum_abs_actual_krw": 170735.0
                 }
               },
               "persistence": {
@@ -1058,7 +1059,7 @@
                   "n": 66,
                   "null_reason": null,
                   "ratio": 0.2159,
-                  "sum_abs_actual_krw": 197505
+                  "sum_abs_actual_krw": 197505.0
                 }
               },
               "rolling_mean_28d": {
@@ -1069,7 +1070,7 @@
                   "n": 56,
                   "null_reason": null,
                   "ratio": 0.3198,
-                  "sum_abs_actual_krw": 170735
+                  "sum_abs_actual_krw": 170735.0
                 }
               },
               "rolling_median_28d": {
@@ -1080,7 +1081,7 @@
                   "n": 56,
                   "null_reason": null,
                   "ratio": 0.3366,
-                  "sum_abs_actual_krw": 170735
+                  "sum_abs_actual_krw": 170735.0
                 }
               },
               "seasonal_naive_52w": {
@@ -1091,7 +1092,7 @@
                   "n": 105,
                   "null_reason": null,
                   "ratio": 0.3961,
-                  "sum_abs_actual_krw": 312005
+                  "sum_abs_actual_krw": 312005.0
                 }
               }
             },
@@ -1210,7 +1211,7 @@
                   "n": 6,
                   "null_reason": null,
                   "ratio": 0.5817,
-                  "sum_abs_actual_krw": 16520
+                  "sum_abs_actual_krw": 16520.0
                 }
               },
               "rolling_mean_28d": {
@@ -1243,7 +1244,7 @@
                   "n": 95,
                   "null_reason": null,
                   "ratio": 0.4478,
-                  "sum_abs_actual_krw": 264270
+                  "sum_abs_actual_krw": 264270.0
                 }
               }
             },
@@ -1263,7 +1264,7 @@
                     "n": 106,
                     "null_reason": null,
                     "ratio": 0.1469,
-                    "sum_abs_actual_krw": 358385
+                    "sum_abs_actual_krw": 358385.0
                   },
                   "wins": 30
                 },
@@ -1274,7 +1275,7 @@
                     "n": 106,
                     "null_reason": null,
                     "ratio": 0.1197,
-                    "sum_abs_actual_krw": 358385
+                    "sum_abs_actual_krw": 358385.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -1287,7 +1288,7 @@
                     "n": 106,
                     "null_reason": null,
                     "ratio": 0.2503,
-                    "sum_abs_actual_krw": 358385
+                    "sum_abs_actual_krw": 358385.0
                   },
                   "wins": 21
                 },
@@ -1301,7 +1302,7 @@
                     "n": 106,
                     "null_reason": null,
                     "ratio": 0.2306,
-                    "sum_abs_actual_krw": 358385
+                    "sum_abs_actual_krw": 358385.0
                   },
                   "wins": 21
                 },
@@ -1315,7 +1316,7 @@
                     "n": 106,
                     "null_reason": null,
                     "ratio": 0.3281,
-                    "sum_abs_actual_krw": 358385
+                    "sum_abs_actual_krw": 358385.0
                   },
                   "wins": 22
                 }
@@ -1352,7 +1353,7 @@
                   "n": 106,
                   "null_reason": null,
                   "ratio": 0.1469,
-                  "sum_abs_actual_krw": 358385
+                  "sum_abs_actual_krw": 358385.0
                 }
               },
               "persistence": {
@@ -1363,7 +1364,7 @@
                   "n": 116,
                   "null_reason": null,
                   "ratio": 0.1468,
-                  "sum_abs_actual_krw": 385735
+                  "sum_abs_actual_krw": 385735.0
                 }
               },
               "rolling_mean_28d": {
@@ -1374,7 +1375,7 @@
                   "n": 106,
                   "null_reason": null,
                   "ratio": 0.2503,
-                  "sum_abs_actual_krw": 358385
+                  "sum_abs_actual_krw": 358385.0
                 }
               },
               "rolling_median_28d": {
@@ -1385,7 +1386,7 @@
                   "n": 106,
                   "null_reason": null,
                   "ratio": 0.2306,
-                  "sum_abs_actual_krw": 358385
+                  "sum_abs_actual_krw": 358385.0
                 }
               },
               "seasonal_naive_52w": {
@@ -1396,7 +1397,7 @@
                   "n": 130,
                   "null_reason": null,
                   "ratio": 0.3367,
-                  "sum_abs_actual_krw": 432180
+                  "sum_abs_actual_krw": 432180.0
                 }
               }
             },
@@ -1418,7 +1419,7 @@
                     "n": 1174,
                     "null_reason": null,
                     "ratio": 0.0531,
-                    "sum_abs_actual_krw": 2466246
+                    "sum_abs_actual_krw": 2466246.5
                   },
                   "wins": 279
                 },
@@ -1429,7 +1430,7 @@
                     "n": 1174,
                     "null_reason": null,
                     "ratio": 0.0454,
-                    "sum_abs_actual_krw": 2466246
+                    "sum_abs_actual_krw": 2466246.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -1442,7 +1443,7 @@
                     "n": 1174,
                     "null_reason": null,
                     "ratio": 0.0856,
-                    "sum_abs_actual_krw": 2466246
+                    "sum_abs_actual_krw": 2466246.5
                   },
                   "wins": 228
                 },
@@ -1456,7 +1457,7 @@
                     "n": 1174,
                     "null_reason": null,
                     "ratio": 0.0857,
-                    "sum_abs_actual_krw": 2466246
+                    "sum_abs_actual_krw": 2466246.5
                   },
                   "wins": 179
                 },
@@ -1470,7 +1471,7 @@
                     "n": 1174,
                     "null_reason": null,
                     "ratio": 0.2196,
-                    "sum_abs_actual_krw": 2466246
+                    "sum_abs_actual_krw": 2466246.5
                   },
                   "wins": 145
                 }
@@ -1507,7 +1508,7 @@
                   "n": 1182,
                   "null_reason": null,
                   "ratio": 0.0529,
-                  "sum_abs_actual_krw": 2485146
+                  "sum_abs_actual_krw": 2485146.5
                 }
               },
               "persistence": {
@@ -1518,7 +1519,7 @@
                   "n": 1182,
                   "null_reason": null,
                   "ratio": 0.0451,
-                  "sum_abs_actual_krw": 2485146
+                  "sum_abs_actual_krw": 2485146.5
                 }
               },
               "rolling_mean_28d": {
@@ -1529,7 +1530,7 @@
                   "n": 1186,
                   "null_reason": null,
                   "ratio": 0.0873,
-                  "sum_abs_actual_krw": 2491054
+                  "sum_abs_actual_krw": 2491054.5
                 }
               },
               "rolling_median_28d": {
@@ -1540,7 +1541,7 @@
                   "n": 1186,
                   "null_reason": null,
                   "ratio": 0.0877,
-                  "sum_abs_actual_krw": 2491054
+                  "sum_abs_actual_krw": 2491054.5
                 }
               },
               "seasonal_naive_52w": {
@@ -1551,7 +1552,7 @@
                   "n": 1178,
                   "null_reason": null,
                   "ratio": 0.2199,
-                  "sum_abs_actual_krw": 2472154
+                  "sum_abs_actual_krw": 2472154.5
                 }
               }
             },
@@ -1571,7 +1572,7 @@
                     "n": 1125,
                     "null_reason": null,
                     "ratio": 0.106,
-                    "sum_abs_actual_krw": 2364974
+                    "sum_abs_actual_krw": 2364974.5
                   },
                   "wins": 533
                 },
@@ -1582,7 +1583,7 @@
                     "n": 1125,
                     "null_reason": null,
                     "ratio": 0.1093,
-                    "sum_abs_actual_krw": 2364974
+                    "sum_abs_actual_krw": 2364974.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -1595,7 +1596,7 @@
                     "n": 1125,
                     "null_reason": null,
                     "ratio": 0.1111,
-                    "sum_abs_actual_krw": 2364974
+                    "sum_abs_actual_krw": 2364974.5
                   },
                   "wins": 498
                 },
@@ -1609,7 +1610,7 @@
                     "n": 1125,
                     "null_reason": null,
                     "ratio": 0.1138,
-                    "sum_abs_actual_krw": 2364974
+                    "sum_abs_actual_krw": 2364974.5
                   },
                   "wins": 376
                 },
@@ -1623,7 +1624,7 @@
                     "n": 1125,
                     "null_reason": null,
                     "ratio": 0.2241,
-                    "sum_abs_actual_krw": 2364974
+                    "sum_abs_actual_krw": 2364974.5
                   },
                   "wins": 314
                 }
@@ -1660,7 +1661,7 @@
                   "n": 1133,
                   "null_reason": null,
                   "ratio": 0.1058,
-                  "sum_abs_actual_krw": 2383874
+                  "sum_abs_actual_krw": 2383874.5
                 }
               },
               "persistence": {
@@ -1671,7 +1672,7 @@
                   "n": 1133,
                   "null_reason": null,
                   "ratio": 0.1093,
-                  "sum_abs_actual_krw": 2383874
+                  "sum_abs_actual_krw": 2383874.5
                 }
               },
               "rolling_mean_28d": {
@@ -1682,7 +1683,7 @@
                   "n": 1141,
                   "null_reason": null,
                   "ratio": 0.1135,
-                  "sum_abs_actual_krw": 2400780
+                  "sum_abs_actual_krw": 2400779.5
                 }
               },
               "rolling_median_28d": {
@@ -1693,7 +1694,7 @@
                   "n": 1141,
                   "null_reason": null,
                   "ratio": 0.1163,
-                  "sum_abs_actual_krw": 2400780
+                  "sum_abs_actual_krw": 2400779.5
                 }
               },
               "seasonal_naive_52w": {
@@ -1704,7 +1705,7 @@
                   "n": 1133,
                   "null_reason": null,
                   "ratio": 0.2234,
-                  "sum_abs_actual_krw": 2381880
+                  "sum_abs_actual_krw": 2381879.5
                 }
               }
             },
@@ -1724,7 +1725,7 @@
                     "n": 1081,
                     "null_reason": null,
                     "ratio": 0.1257,
-                    "sum_abs_actual_krw": 2282714
+                    "sum_abs_actual_krw": 2282714.5
                   },
                   "wins": 517
                 },
@@ -1735,7 +1736,7 @@
                     "n": 1081,
                     "null_reason": null,
                     "ratio": 0.1283,
-                    "sum_abs_actual_krw": 2282714
+                    "sum_abs_actual_krw": 2282714.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -1748,7 +1749,7 @@
                     "n": 1081,
                     "null_reason": null,
                     "ratio": 0.1264,
-                    "sum_abs_actual_krw": 2282714
+                    "sum_abs_actual_krw": 2282714.5
                   },
                   "wins": 514
                 },
@@ -1762,7 +1763,7 @@
                     "n": 1081,
                     "null_reason": null,
                     "ratio": 0.1277,
-                    "sum_abs_actual_krw": 2282714
+                    "sum_abs_actual_krw": 2282714.5
                   },
                   "wins": 392
                 },
@@ -1776,7 +1777,7 @@
                     "n": 1081,
                     "null_reason": null,
                     "ratio": 0.2255,
-                    "sum_abs_actual_krw": 2282714
+                    "sum_abs_actual_krw": 2282714.5
                   },
                   "wins": 333
                 }
@@ -1813,7 +1814,7 @@
                   "n": 1089,
                   "null_reason": null,
                   "ratio": 0.1256,
-                  "sum_abs_actual_krw": 2301614
+                  "sum_abs_actual_krw": 2301614.5
                 }
               },
               "persistence": {
@@ -1824,7 +1825,7 @@
                   "n": 1089,
                   "null_reason": null,
                   "ratio": 0.1282,
-                  "sum_abs_actual_krw": 2301614
+                  "sum_abs_actual_krw": 2301614.5
                 }
               },
               "rolling_mean_28d": {
@@ -1835,7 +1836,7 @@
                   "n": 1096,
                   "null_reason": null,
                   "ratio": 0.1297,
-                  "sum_abs_actual_krw": 2313550
+                  "sum_abs_actual_krw": 2313549.5
                 }
               },
               "rolling_median_28d": {
@@ -1846,7 +1847,7 @@
                   "n": 1096,
                   "null_reason": null,
                   "ratio": 0.1308,
-                  "sum_abs_actual_krw": 2313550
+                  "sum_abs_actual_krw": 2313549.5
                 }
               },
               "seasonal_naive_52w": {
@@ -1857,7 +1858,7 @@
                   "n": 1088,
                   "null_reason": null,
                   "ratio": 0.2252,
-                  "sum_abs_actual_krw": 2294650
+                  "sum_abs_actual_krw": 2294649.5
                 }
               }
             },
@@ -1877,7 +1878,7 @@
                     "n": 1151,
                     "null_reason": null,
                     "ratio": 0.0908,
-                    "sum_abs_actual_krw": 2421954
+                    "sum_abs_actual_krw": 2421954.5
                   },
                   "wins": 494
                 },
@@ -1888,7 +1889,7 @@
                     "n": 1151,
                     "null_reason": null,
                     "ratio": 0.0906,
-                    "sum_abs_actual_krw": 2421954
+                    "sum_abs_actual_krw": 2421954.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -1901,7 +1902,7 @@
                     "n": 1151,
                     "null_reason": null,
                     "ratio": 0.098,
-                    "sum_abs_actual_krw": 2421954
+                    "sum_abs_actual_krw": 2421954.5
                   },
                   "wins": 451
                 },
@@ -1915,7 +1916,7 @@
                     "n": 1151,
                     "null_reason": null,
                     "ratio": 0.0991,
-                    "sum_abs_actual_krw": 2421954
+                    "sum_abs_actual_krw": 2421954.5
                   },
                   "wins": 339
                 },
@@ -1929,7 +1930,7 @@
                     "n": 1151,
                     "null_reason": null,
                     "ratio": 0.221,
-                    "sum_abs_actual_krw": 2421954
+                    "sum_abs_actual_krw": 2421954.5
                   },
                   "wins": 273
                 }
@@ -1966,7 +1967,7 @@
                   "n": 1159,
                   "null_reason": null,
                   "ratio": 0.0908,
-                  "sum_abs_actual_krw": 2440854
+                  "sum_abs_actual_krw": 2440854.5
                 }
               },
               "persistence": {
@@ -1977,7 +1978,7 @@
                   "n": 1159,
                   "null_reason": null,
                   "ratio": 0.0906,
-                  "sum_abs_actual_krw": 2440854
+                  "sum_abs_actual_krw": 2440854.5
                 }
               },
               "rolling_mean_28d": {
@@ -1988,7 +1989,7 @@
                   "n": 1166,
                   "null_reason": null,
                   "ratio": 0.1016,
-                  "sum_abs_actual_krw": 2452334
+                  "sum_abs_actual_krw": 2452334.5
                 }
               },
               "rolling_median_28d": {
@@ -1999,7 +2000,7 @@
                   "n": 1166,
                   "null_reason": null,
                   "ratio": 0.1029,
-                  "sum_abs_actual_krw": 2452334
+                  "sum_abs_actual_krw": 2452334.5
                 }
               },
               "seasonal_naive_52w": {
@@ -2010,7 +2011,7 @@
                   "n": 1158,
                   "null_reason": null,
                   "ratio": 0.2215,
-                  "sum_abs_actual_krw": 2433434
+                  "sum_abs_actual_krw": 2433434.5
                 }
               }
             },
@@ -2032,7 +2033,7 @@
                     "n": 139,
                     "null_reason": null,
                     "ratio": 0.032,
-                    "sum_abs_actual_krw": 289885
+                    "sum_abs_actual_krw": 289885.0
                   },
                   "wins": 19
                 },
@@ -2043,7 +2044,7 @@
                     "n": 139,
                     "null_reason": null,
                     "ratio": 0.0257,
-                    "sum_abs_actual_krw": 289885
+                    "sum_abs_actual_krw": 289885.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -2056,7 +2057,7 @@
                     "n": 139,
                     "null_reason": null,
                     "ratio": 0.109,
-                    "sum_abs_actual_krw": 289885
+                    "sum_abs_actual_krw": 289885.0
                   },
                   "wins": 16
                 },
@@ -2070,7 +2071,7 @@
                     "n": 139,
                     "null_reason": null,
                     "ratio": 0.0922,
-                    "sum_abs_actual_krw": 289885
+                    "sum_abs_actual_krw": 289885.0
                   },
                   "wins": 11
                 },
@@ -2084,7 +2085,7 @@
                     "n": 139,
                     "null_reason": null,
                     "ratio": 0.339,
-                    "sum_abs_actual_krw": 289885
+                    "sum_abs_actual_krw": 289885.0
                   },
                   "wins": 9
                 }
@@ -2121,7 +2122,7 @@
                   "n": 159,
                   "null_reason": null,
                   "ratio": 0.0358,
-                  "sum_abs_actual_krw": 329580
+                  "sum_abs_actual_krw": 329580.0
                 }
               },
               "persistence": {
@@ -2132,7 +2133,7 @@
                   "n": 167,
                   "null_reason": null,
                   "ratio": 0.0294,
-                  "sum_abs_actual_krw": 343680
+                  "sum_abs_actual_krw": 343680.0
                 }
               },
               "rolling_mean_28d": {
@@ -2143,7 +2144,7 @@
                   "n": 159,
                   "null_reason": null,
                   "ratio": 0.1166,
-                  "sum_abs_actual_krw": 329580
+                  "sum_abs_actual_krw": 329580.0
                 }
               },
               "rolling_median_28d": {
@@ -2154,7 +2155,7 @@
                   "n": 159,
                   "null_reason": null,
                   "ratio": 0.1036,
-                  "sum_abs_actual_krw": 329580
+                  "sum_abs_actual_krw": 329580.0
                 }
               },
               "seasonal_naive_52w": {
@@ -2165,7 +2166,7 @@
                   "n": 143,
                   "null_reason": null,
                   "ratio": 0.3435,
-                  "sum_abs_actual_krw": 297545
+                  "sum_abs_actual_krw": 297545.0
                 }
               }
             },
@@ -2185,7 +2186,7 @@
                     "n": 54,
                     "null_reason": null,
                     "ratio": 0.1086,
-                    "sum_abs_actual_krw": 110140
+                    "sum_abs_actual_krw": 110140.0
                   },
                   "wins": 25
                 },
@@ -2196,7 +2197,7 @@
                     "n": 54,
                     "null_reason": null,
                     "ratio": 0.0818,
-                    "sum_abs_actual_krw": 110140
+                    "sum_abs_actual_krw": 110140.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -2209,7 +2210,7 @@
                     "n": 54,
                     "null_reason": null,
                     "ratio": 0.1333,
-                    "sum_abs_actual_krw": 110140
+                    "sum_abs_actual_krw": 110140.0
                   },
                   "wins": 13
                 },
@@ -2223,7 +2224,7 @@
                     "n": 54,
                     "null_reason": null,
                     "ratio": 0.1376,
-                    "sum_abs_actual_krw": 110140
+                    "sum_abs_actual_krw": 110140.0
                   },
                   "wins": 6
                 },
@@ -2237,7 +2238,7 @@
                     "n": 54,
                     "null_reason": null,
                     "ratio": 0.3457,
-                    "sum_abs_actual_krw": 110140
+                    "sum_abs_actual_krw": 110140.0
                   },
                   "wins": 8
                 }
@@ -2274,7 +2275,7 @@
                   "n": 66,
                   "null_reason": null,
                   "ratio": 0.1743,
-                  "sum_abs_actual_krw": 133975
+                  "sum_abs_actual_krw": 133975.0
                 }
               },
               "persistence": {
@@ -2285,7 +2286,7 @@
                   "n": 76,
                   "null_reason": null,
                   "ratio": 0.1278,
-                  "sum_abs_actual_krw": 152195
+                  "sum_abs_actual_krw": 152195.0
                 }
               },
               "rolling_mean_28d": {
@@ -2296,7 +2297,7 @@
                   "n": 66,
                   "null_reason": null,
                   "ratio": 0.1446,
-                  "sum_abs_actual_krw": 133975
+                  "sum_abs_actual_krw": 133975.0
                 }
               },
               "rolling_median_28d": {
@@ -2307,7 +2308,7 @@
                   "n": 66,
                   "null_reason": null,
                   "ratio": 0.1611,
-                  "sum_abs_actual_krw": 133975
+                  "sum_abs_actual_krw": 133975.0
                 }
               },
               "seasonal_naive_52w": {
@@ -2318,7 +2319,7 @@
                   "n": 98,
                   "null_reason": null,
                   "ratio": 0.2891,
-                  "sum_abs_actual_krw": 189545
+                  "sum_abs_actual_krw": 189545.0
                 }
               }
             },
@@ -2426,7 +2427,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.749,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "persistence": {
@@ -2437,7 +2438,7 @@
                   "n": 7,
                   "null_reason": null,
                   "ratio": 0.3446,
-                  "sum_abs_actual_krw": 12610
+                  "sum_abs_actual_krw": 12610.0
                 }
               },
               "rolling_mean_28d": {
@@ -2448,7 +2449,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.22,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "rolling_median_28d": {
@@ -2459,7 +2460,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.1352,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "seasonal_naive_52w": {
@@ -2470,7 +2471,7 @@
                   "n": 81,
                   "null_reason": null,
                   "ratio": 0.2342,
-                  "sum_abs_actual_krw": 148900
+                  "sum_abs_actual_krw": 148900.0
                 }
               }
             },
@@ -2490,7 +2491,7 @@
                     "n": 104,
                     "null_reason": null,
                     "ratio": 0.0736,
-                    "sum_abs_actual_krw": 215480
+                    "sum_abs_actual_krw": 215480.0
                   },
                   "wins": 31
                 },
@@ -2501,7 +2502,7 @@
                     "n": 104,
                     "null_reason": null,
                     "ratio": 0.0583,
-                    "sum_abs_actual_krw": 215480
+                    "sum_abs_actual_krw": 215480.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -2514,7 +2515,7 @@
                     "n": 104,
                     "null_reason": null,
                     "ratio": 0.1238,
-                    "sum_abs_actual_krw": 215480
+                    "sum_abs_actual_krw": 215480.0
                   },
                   "wins": 28
                 },
@@ -2528,7 +2529,7 @@
                     "n": 104,
                     "null_reason": null,
                     "ratio": 0.1187,
-                    "sum_abs_actual_krw": 215480
+                    "sum_abs_actual_krw": 215480.0
                   },
                   "wins": 14
                 },
@@ -2542,7 +2543,7 @@
                     "n": 104,
                     "null_reason": null,
                     "ratio": 0.3458,
-                    "sum_abs_actual_krw": 215480
+                    "sum_abs_actual_krw": 215480.0
                   },
                   "wins": 15
                 }
@@ -2579,7 +2580,7 @@
                   "n": 116,
                   "null_reason": null,
                   "ratio": 0.0943,
-                  "sum_abs_actual_krw": 239315
+                  "sum_abs_actual_krw": 239315.0
                 }
               },
               "persistence": {
@@ -2590,7 +2591,7 @@
                   "n": 126,
                   "null_reason": null,
                   "ratio": 0.0808,
-                  "sum_abs_actual_krw": 257150
+                  "sum_abs_actual_krw": 257150.0
                 }
               },
               "rolling_mean_28d": {
@@ -2601,7 +2602,7 @@
                   "n": 116,
                   "null_reason": null,
                   "ratio": 0.1353,
-                  "sum_abs_actual_krw": 239315
+                  "sum_abs_actual_krw": 239315.0
                 }
               },
               "rolling_median_28d": {
@@ -2612,7 +2613,7 @@
                   "n": 116,
                   "null_reason": null,
                   "ratio": 0.1332,
-                  "sum_abs_actual_krw": 239315
+                  "sum_abs_actual_krw": 239315.0
                 }
               },
               "seasonal_naive_52w": {
@@ -2623,7 +2624,7 @@
                   "n": 123,
                   "null_reason": null,
                   "ratio": 0.3352,
-                  "sum_abs_actual_krw": 249780
+                  "sum_abs_actual_krw": 249780.0
                 }
               }
             },
@@ -2769,7 +2770,7 @@
                     "n": 939,
                     "null_reason": null,
                     "ratio": 0.0345,
-                    "sum_abs_actual_krw": 26383450
+                    "sum_abs_actual_krw": 26383450.0
                   },
                   "wins": 200
                 },
@@ -2780,7 +2781,7 @@
                     "n": 939,
                     "null_reason": null,
                     "ratio": 0.0299,
-                    "sum_abs_actual_krw": 26383450
+                    "sum_abs_actual_krw": 26383450.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -2793,7 +2794,7 @@
                     "n": 939,
                     "null_reason": null,
                     "ratio": 0.0556,
-                    "sum_abs_actual_krw": 26383450
+                    "sum_abs_actual_krw": 26383450.0
                   },
                   "wins": 177
                 },
@@ -2807,7 +2808,7 @@
                     "n": 939,
                     "null_reason": null,
                     "ratio": 0.0552,
-                    "sum_abs_actual_krw": 26383450
+                    "sum_abs_actual_krw": 26383450.0
                   },
                   "wins": 136
                 },
@@ -2821,7 +2822,7 @@
                     "n": 939,
                     "null_reason": null,
                     "ratio": 0.1353,
-                    "sum_abs_actual_krw": 26383450
+                    "sum_abs_actual_krw": 26383450.0
                   },
                   "wins": 103
                 }
@@ -2858,7 +2859,7 @@
                   "n": 958,
                   "null_reason": null,
                   "ratio": 0.0348,
-                  "sum_abs_actual_krw": 26897050
+                  "sum_abs_actual_krw": 26897050.0
                 }
               },
               "persistence": {
@@ -2869,7 +2870,7 @@
                   "n": 966,
                   "null_reason": null,
                   "ratio": 0.031,
-                  "sum_abs_actual_krw": 27063850
+                  "sum_abs_actual_krw": 27063850.0
                 }
               },
               "rolling_mean_28d": {
@@ -2880,7 +2881,7 @@
                   "n": 958,
                   "null_reason": null,
                   "ratio": 0.0556,
-                  "sum_abs_actual_krw": 26897050
+                  "sum_abs_actual_krw": 26897050.0
                 }
               },
               "rolling_median_28d": {
@@ -2891,7 +2892,7 @@
                   "n": 958,
                   "null_reason": null,
                   "ratio": 0.0551,
-                  "sum_abs_actual_krw": 26897050
+                  "sum_abs_actual_krw": 26897050.0
                 }
               },
               "seasonal_naive_52w": {
@@ -2902,7 +2903,7 @@
                   "n": 966,
                   "null_reason": null,
                   "ratio": 0.137,
-                  "sum_abs_actual_krw": 26978850
+                  "sum_abs_actual_krw": 26978850.0
                 }
               }
             },
@@ -2922,7 +2923,7 @@
                     "n": 838,
                     "null_reason": null,
                     "ratio": 0.0633,
-                    "sum_abs_actual_krw": 24014700
+                    "sum_abs_actual_krw": 24014700.0
                   },
                   "wins": 315
                 },
@@ -2933,7 +2934,7 @@
                     "n": 838,
                     "null_reason": null,
                     "ratio": 0.061,
-                    "sum_abs_actual_krw": 24014700
+                    "sum_abs_actual_krw": 24014700.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -2946,7 +2947,7 @@
                     "n": 838,
                     "null_reason": null,
                     "ratio": 0.0683,
-                    "sum_abs_actual_krw": 24014700
+                    "sum_abs_actual_krw": 24014700.0
                   },
                   "wins": 304
                 },
@@ -2960,7 +2961,7 @@
                     "n": 838,
                     "null_reason": null,
                     "ratio": 0.0715,
-                    "sum_abs_actual_krw": 24014700
+                    "sum_abs_actual_krw": 24014700.0
                   },
                   "wins": 220
                 },
@@ -2974,7 +2975,7 @@
                     "n": 838,
                     "null_reason": null,
                     "ratio": 0.1251,
-                    "sum_abs_actual_krw": 24014700
+                    "sum_abs_actual_krw": 24014700.0
                   },
                   "wins": 210
                 }
@@ -3011,7 +3012,7 @@
                   "n": 857,
                   "null_reason": null,
                   "ratio": 0.0631,
-                  "sum_abs_actual_krw": 24528300
+                  "sum_abs_actual_krw": 24528300.0
                 }
               },
               "persistence": {
@@ -3022,7 +3023,7 @@
                   "n": 863,
                   "null_reason": null,
                   "ratio": 0.0618,
-                  "sum_abs_actual_krw": 24638600
+                  "sum_abs_actual_krw": 24638600.0
                 }
               },
               "rolling_mean_28d": {
@@ -3033,7 +3034,7 @@
                   "n": 865,
                   "null_reason": null,
                   "ratio": 0.0726,
-                  "sum_abs_actual_krw": 24685500
+                  "sum_abs_actual_krw": 24685500.0
                 }
               },
               "rolling_median_28d": {
@@ -3044,7 +3045,7 @@
                   "n": 865,
                   "null_reason": null,
                   "ratio": 0.0757,
-                  "sum_abs_actual_krw": 24685500
+                  "sum_abs_actual_krw": 24685500.0
                 }
               },
               "seasonal_naive_52w": {
@@ -3055,7 +3056,7 @@
                   "n": 921,
                   "null_reason": null,
                   "ratio": 0.1379,
-                  "sum_abs_actual_krw": 25743650
+                  "sum_abs_actual_krw": 25743650.0
                 }
               }
             },
@@ -3075,7 +3076,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0745,
-                    "sum_abs_actual_krw": 21987550
+                    "sum_abs_actual_krw": 21987550.0
                   },
                   "wins": 369
                 },
@@ -3086,7 +3087,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0805,
-                    "sum_abs_actual_krw": 21987550
+                    "sum_abs_actual_krw": 21987550.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -3099,7 +3100,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0743,
-                    "sum_abs_actual_krw": 21987550
+                    "sum_abs_actual_krw": 21987550.0
                   },
                   "wins": 334
                 },
@@ -3113,7 +3114,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.0755,
-                    "sum_abs_actual_krw": 21987550
+                    "sum_abs_actual_krw": 21987550.0
                   },
                   "wins": 249
                 },
@@ -3127,7 +3128,7 @@
                     "n": 752,
                     "null_reason": null,
                     "ratio": 0.1203,
-                    "sum_abs_actual_krw": 21987550
+                    "sum_abs_actual_krw": 21987550.0
                   },
                   "wins": 246
                 }
@@ -3164,7 +3165,7 @@
                   "n": 771,
                   "null_reason": null,
                   "ratio": 0.0736,
-                  "sum_abs_actual_krw": 22501150
+                  "sum_abs_actual_krw": 22501150.0
                 }
               },
               "persistence": {
@@ -3175,7 +3176,7 @@
                   "n": 772,
                   "null_reason": null,
                   "ratio": 0.0797,
-                  "sum_abs_actual_krw": 22526150
+                  "sum_abs_actual_krw": 22526150.0
                 }
               },
               "rolling_mean_28d": {
@@ -3186,7 +3187,7 @@
                   "n": 784,
                   "null_reason": null,
                   "ratio": 0.0808,
-                  "sum_abs_actual_krw": 22779850
+                  "sum_abs_actual_krw": 22779850.0
                 }
               },
               "rolling_median_28d": {
@@ -3197,7 +3198,7 @@
                   "n": 784,
                   "null_reason": null,
                   "ratio": 0.0822,
-                  "sum_abs_actual_krw": 22779850
+                  "sum_abs_actual_krw": 22779850.0
                 }
               },
               "seasonal_naive_52w": {
@@ -3208,7 +3209,7 @@
                   "n": 876,
                   "null_reason": null,
                   "ratio": 0.1406,
-                  "sum_abs_actual_krw": 24531550
+                  "sum_abs_actual_krw": 24531550.0
                 }
               }
             },
@@ -3228,7 +3229,7 @@
                     "n": 893,
                     "null_reason": null,
                     "ratio": 0.0577,
-                    "sum_abs_actual_krw": 25284100
+                    "sum_abs_actual_krw": 25284100.0
                   },
                   "wins": 332
                 },
@@ -3239,7 +3240,7 @@
                     "n": 893,
                     "null_reason": null,
                     "ratio": 0.0568,
-                    "sum_abs_actual_krw": 25284100
+                    "sum_abs_actual_krw": 25284100.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -3252,7 +3253,7 @@
                     "n": 893,
                     "null_reason": null,
                     "ratio": 0.0639,
-                    "sum_abs_actual_krw": 25284100
+                    "sum_abs_actual_krw": 25284100.0
                   },
                   "wins": 317
                 },
@@ -3266,7 +3267,7 @@
                     "n": 893,
                     "null_reason": null,
                     "ratio": 0.0661,
-                    "sum_abs_actual_krw": 25284100
+                    "sum_abs_actual_krw": 25284100.0
                   },
                   "wins": 228
                 },
@@ -3280,7 +3281,7 @@
                     "n": 893,
                     "null_reason": null,
                     "ratio": 0.1313,
-                    "sum_abs_actual_krw": 25284100
+                    "sum_abs_actual_krw": 25284100.0
                   },
                   "wins": 195
                 }
@@ -3317,7 +3318,7 @@
                   "n": 912,
                   "null_reason": null,
                   "ratio": 0.058,
-                  "sum_abs_actual_krw": 25797700
+                  "sum_abs_actual_krw": 25797700.0
                 }
               },
               "persistence": {
@@ -3328,7 +3329,7 @@
                   "n": 918,
                   "null_reason": null,
                   "ratio": 0.0577,
-                  "sum_abs_actual_krw": 25916200
+                  "sum_abs_actual_krw": 25916200.0
                 }
               },
               "rolling_mean_28d": {
@@ -3339,7 +3340,7 @@
                   "n": 915,
                   "null_reason": null,
                   "ratio": 0.0655,
-                  "sum_abs_actual_krw": 25857400
+                  "sum_abs_actual_krw": 25857400.0
                 }
               },
               "rolling_median_28d": {
@@ -3350,7 +3351,7 @@
                   "n": 915,
                   "null_reason": null,
                   "ratio": 0.0677,
-                  "sum_abs_actual_krw": 25857400
+                  "sum_abs_actual_krw": 25857400.0
                 }
               },
               "seasonal_naive_52w": {
@@ -3361,7 +3362,7 @@
                   "n": 946,
                   "null_reason": null,
                   "ratio": 0.137,
-                  "sum_abs_actual_krw": 26428700
+                  "sum_abs_actual_krw": 26428700.0
                 }
               }
             },
@@ -3383,7 +3384,7 @@
                     "n": 140,
                     "null_reason": null,
                     "ratio": 0.0841,
-                    "sum_abs_actual_krw": 501030
+                    "sum_abs_actual_krw": 501030.0
                   },
                   "wins": 51
                 },
@@ -3394,7 +3395,7 @@
                     "n": 140,
                     "null_reason": null,
                     "ratio": 0.0795,
-                    "sum_abs_actual_krw": 501030
+                    "sum_abs_actual_krw": 501030.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -3407,7 +3408,7 @@
                     "n": 140,
                     "null_reason": null,
                     "ratio": 0.2116,
-                    "sum_abs_actual_krw": 501030
+                    "sum_abs_actual_krw": 501030.0
                   },
                   "wins": 25
                 },
@@ -3421,7 +3422,7 @@
                     "n": 140,
                     "null_reason": null,
                     "ratio": 0.1789,
-                    "sum_abs_actual_krw": 501030
+                    "sum_abs_actual_krw": 501030.0
                   },
                   "wins": 24
                 },
@@ -3435,7 +3436,7 @@
                     "n": 140,
                     "null_reason": null,
                     "ratio": 0.3129,
-                    "sum_abs_actual_krw": 501030
+                    "sum_abs_actual_krw": 501030.0
                   },
                   "wins": 20
                 }
@@ -3472,7 +3473,7 @@
                   "n": 140,
                   "null_reason": null,
                   "ratio": 0.0841,
-                  "sum_abs_actual_krw": 501030
+                  "sum_abs_actual_krw": 501030.0
                 }
               },
               "persistence": {
@@ -3483,7 +3484,7 @@
                   "n": 154,
                   "null_reason": null,
                   "ratio": 0.0845,
-                  "sum_abs_actual_krw": 546135
+                  "sum_abs_actual_krw": 546135.0
                 }
               },
               "rolling_mean_28d": {
@@ -3494,7 +3495,7 @@
                   "n": 140,
                   "null_reason": null,
                   "ratio": 0.2116,
-                  "sum_abs_actual_krw": 501030
+                  "sum_abs_actual_krw": 501030.0
                 }
               },
               "rolling_median_28d": {
@@ -3505,7 +3506,7 @@
                   "n": 140,
                   "null_reason": null,
                   "ratio": 0.1789,
-                  "sum_abs_actual_krw": 501030
+                  "sum_abs_actual_krw": 501030.0
                 }
               },
               "seasonal_naive_52w": {
@@ -3516,7 +3517,7 @@
                   "n": 150,
                   "null_reason": null,
                   "ratio": 0.313,
-                  "sum_abs_actual_krw": 531215
+                  "sum_abs_actual_krw": 531215.0
                 }
               }
             },
@@ -3536,7 +3537,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.2507,
-                    "sum_abs_actual_krw": 154235
+                    "sum_abs_actual_krw": 154235.0
                   },
                   "wins": 7
                 },
@@ -3547,7 +3548,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.196,
-                    "sum_abs_actual_krw": 154235
+                    "sum_abs_actual_krw": 154235.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -3560,7 +3561,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.3412,
-                    "sum_abs_actual_krw": 154235
+                    "sum_abs_actual_krw": 154235.0
                   },
                   "wins": 12
                 },
@@ -3574,7 +3575,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.355,
-                    "sum_abs_actual_krw": 154235
+                    "sum_abs_actual_krw": 154235.0
                   },
                   "wins": 9
                 },
@@ -3588,7 +3589,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.4207,
-                    "sum_abs_actual_krw": 154235
+                    "sum_abs_actual_krw": 154235.0
                   },
                   "wins": 14
                 }
@@ -3625,7 +3626,7 @@
                   "n": 50,
                   "null_reason": null,
                   "ratio": 0.2507,
-                  "sum_abs_actual_krw": 154235
+                  "sum_abs_actual_krw": 154235.0
                 }
               },
               "persistence": {
@@ -3636,7 +3637,7 @@
                   "n": 60,
                   "null_reason": null,
                   "ratio": 0.2021,
-                  "sum_abs_actual_krw": 182865
+                  "sum_abs_actual_krw": 182865.0
                 }
               },
               "rolling_mean_28d": {
@@ -3647,7 +3648,7 @@
                   "n": 50,
                   "null_reason": null,
                   "ratio": 0.3412,
-                  "sum_abs_actual_krw": 154235
+                  "sum_abs_actual_krw": 154235.0
                 }
               },
               "rolling_median_28d": {
@@ -3658,7 +3659,7 @@
                   "n": 50,
                   "null_reason": null,
                   "ratio": 0.355,
-                  "sum_abs_actual_krw": 154235
+                  "sum_abs_actual_krw": 154235.0
                 }
               },
               "seasonal_naive_52w": {
@@ -3669,7 +3670,7 @@
                   "n": 105,
                   "null_reason": null,
                   "ratio": 0.3961,
-                  "sum_abs_actual_krw": 312005
+                  "sum_abs_actual_krw": 312005.0
                 }
               }
             },
@@ -3821,7 +3822,7 @@
                   "n": 95,
                   "null_reason": null,
                   "ratio": 0.4478,
-                  "sum_abs_actual_krw": 264270
+                  "sum_abs_actual_krw": 264270.0
                 }
               }
             },
@@ -3841,7 +3842,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.164,
-                    "sum_abs_actual_krw": 341845
+                    "sum_abs_actual_krw": 341845.0
                   },
                   "wins": 29
                 },
@@ -3852,7 +3853,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.1356,
-                    "sum_abs_actual_krw": 341845
+                    "sum_abs_actual_krw": 341845.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -3865,7 +3866,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.2679,
-                    "sum_abs_actual_krw": 341845
+                    "sum_abs_actual_krw": 341845.0
                   },
                   "wins": 23
                 },
@@ -3879,7 +3880,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.2536,
-                    "sum_abs_actual_krw": 341845
+                    "sum_abs_actual_krw": 341845.0
                   },
                   "wins": 24
                 },
@@ -3893,7 +3894,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.3218,
-                    "sum_abs_actual_krw": 341845
+                    "sum_abs_actual_krw": 341845.0
                   },
                   "wins": 22
                 }
@@ -3930,7 +3931,7 @@
                   "n": 100,
                   "null_reason": null,
                   "ratio": 0.164,
-                  "sum_abs_actual_krw": 341845
+                  "sum_abs_actual_krw": 341845.0
                 }
               },
               "persistence": {
@@ -3941,7 +3942,7 @@
                   "n": 110,
                   "null_reason": null,
                   "ratio": 0.1429,
-                  "sum_abs_actual_krw": 370425
+                  "sum_abs_actual_krw": 370425.0
                 }
               },
               "rolling_mean_28d": {
@@ -3952,7 +3953,7 @@
                   "n": 100,
                   "null_reason": null,
                   "ratio": 0.2679,
-                  "sum_abs_actual_krw": 341845
+                  "sum_abs_actual_krw": 341845.0
                 }
               },
               "rolling_median_28d": {
@@ -3963,7 +3964,7 @@
                   "n": 100,
                   "null_reason": null,
                   "ratio": 0.2536,
-                  "sum_abs_actual_krw": 341845
+                  "sum_abs_actual_krw": 341845.0
                 }
               },
               "seasonal_naive_52w": {
@@ -3974,7 +3975,7 @@
                   "n": 130,
                   "null_reason": null,
                   "ratio": 0.3367,
-                  "sum_abs_actual_krw": 432180
+                  "sum_abs_actual_krw": 432180.0
                 }
               }
             },
@@ -3996,7 +3997,7 @@
                     "n": 1172,
                     "null_reason": null,
                     "ratio": 0.0599,
-                    "sum_abs_actual_krw": 2462970
+                    "sum_abs_actual_krw": 2462969.5
                   },
                   "wins": 341
                 },
@@ -4007,7 +4008,7 @@
                     "n": 1172,
                     "null_reason": null,
                     "ratio": 0.0541,
-                    "sum_abs_actual_krw": 2462970
+                    "sum_abs_actual_krw": 2462969.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -4020,7 +4021,7 @@
                     "n": 1172,
                     "null_reason": null,
                     "ratio": 0.0883,
-                    "sum_abs_actual_krw": 2462970
+                    "sum_abs_actual_krw": 2462969.5
                   },
                   "wins": 266
                 },
@@ -4034,7 +4035,7 @@
                     "n": 1172,
                     "null_reason": null,
                     "ratio": 0.0882,
-                    "sum_abs_actual_krw": 2462970
+                    "sum_abs_actual_krw": 2462969.5
                   },
                   "wins": 214
                 },
@@ -4048,7 +4049,7 @@
                     "n": 1172,
                     "null_reason": null,
                     "ratio": 0.2198,
-                    "sum_abs_actual_krw": 2462970
+                    "sum_abs_actual_krw": 2462969.5
                   },
                   "wins": 169
                 }
@@ -4085,7 +4086,7 @@
                   "n": 1180,
                   "null_reason": null,
                   "ratio": 0.0596,
-                  "sum_abs_actual_krw": 2481870
+                  "sum_abs_actual_krw": 2481869.5
                 }
               },
               "persistence": {
@@ -4096,7 +4097,7 @@
                   "n": 1180,
                   "null_reason": null,
                   "ratio": 0.0538,
-                  "sum_abs_actual_krw": 2481870
+                  "sum_abs_actual_krw": 2481869.5
                 }
               },
               "rolling_mean_28d": {
@@ -4107,7 +4108,7 @@
                   "n": 1186,
                   "null_reason": null,
                   "ratio": 0.0914,
-                  "sum_abs_actual_krw": 2491054
+                  "sum_abs_actual_krw": 2491054.5
                 }
               },
               "rolling_median_28d": {
@@ -4118,7 +4119,7 @@
                   "n": 1186,
                   "null_reason": null,
                   "ratio": 0.0914,
-                  "sum_abs_actual_krw": 2491054
+                  "sum_abs_actual_krw": 2491054.5
                 }
               },
               "seasonal_naive_52w": {
@@ -4129,7 +4130,7 @@
                   "n": 1178,
                   "null_reason": null,
                   "ratio": 0.2199,
-                  "sum_abs_actual_krw": 2472154
+                  "sum_abs_actual_krw": 2472154.5
                 }
               }
             },
@@ -4149,7 +4150,7 @@
                     "n": 1124,
                     "null_reason": null,
                     "ratio": 0.1068,
-                    "sum_abs_actual_krw": 2363884
+                    "sum_abs_actual_krw": 2363884.5
                   },
                   "wins": 545
                 },
@@ -4160,7 +4161,7 @@
                     "n": 1124,
                     "null_reason": null,
                     "ratio": 0.1099,
-                    "sum_abs_actual_krw": 2363884
+                    "sum_abs_actual_krw": 2363884.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -4173,7 +4174,7 @@
                     "n": 1124,
                     "null_reason": null,
                     "ratio": 0.1128,
-                    "sum_abs_actual_krw": 2363884
+                    "sum_abs_actual_krw": 2363884.5
                   },
                   "wins": 499
                 },
@@ -4187,7 +4188,7 @@
                     "n": 1124,
                     "null_reason": null,
                     "ratio": 0.1149,
-                    "sum_abs_actual_krw": 2363884
+                    "sum_abs_actual_krw": 2363884.5
                   },
                   "wins": 393
                 },
@@ -4201,7 +4202,7 @@
                     "n": 1124,
                     "null_reason": null,
                     "ratio": 0.224,
-                    "sum_abs_actual_krw": 2363884
+                    "sum_abs_actual_krw": 2363884.5
                   },
                   "wins": 309
                 }
@@ -4238,7 +4239,7 @@
                   "n": 1132,
                   "null_reason": null,
                   "ratio": 0.1066,
-                  "sum_abs_actual_krw": 2382784
+                  "sum_abs_actual_krw": 2382784.5
                 }
               },
               "persistence": {
@@ -4249,7 +4250,7 @@
                   "n": 1132,
                   "null_reason": null,
                   "ratio": 0.1099,
-                  "sum_abs_actual_krw": 2382784
+                  "sum_abs_actual_krw": 2382784.5
                 }
               },
               "rolling_mean_28d": {
@@ -4260,7 +4261,7 @@
                   "n": 1141,
                   "null_reason": null,
                   "ratio": 0.1161,
-                  "sum_abs_actual_krw": 2400780
+                  "sum_abs_actual_krw": 2400779.5
                 }
               },
               "rolling_median_28d": {
@@ -4271,7 +4272,7 @@
                   "n": 1141,
                   "null_reason": null,
                   "ratio": 0.1183,
-                  "sum_abs_actual_krw": 2400780
+                  "sum_abs_actual_krw": 2400779.5
                 }
               },
               "seasonal_naive_52w": {
@@ -4282,7 +4283,7 @@
                   "n": 1133,
                   "null_reason": null,
                   "ratio": 0.2234,
-                  "sum_abs_actual_krw": 2381880
+                  "sum_abs_actual_krw": 2381879.5
                 }
               }
             },
@@ -4302,7 +4303,7 @@
                     "n": 1079,
                     "null_reason": null,
                     "ratio": 0.1291,
-                    "sum_abs_actual_krw": 2278270
+                    "sum_abs_actual_krw": 2278269.5
                   },
                   "wins": 530
                 },
@@ -4313,7 +4314,7 @@
                     "n": 1079,
                     "null_reason": null,
                     "ratio": 0.1337,
-                    "sum_abs_actual_krw": 2278270
+                    "sum_abs_actual_krw": 2278269.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -4326,7 +4327,7 @@
                     "n": 1079,
                     "null_reason": null,
                     "ratio": 0.129,
-                    "sum_abs_actual_krw": 2278270
+                    "sum_abs_actual_krw": 2278269.5
                   },
                   "wins": 526
                 },
@@ -4340,7 +4341,7 @@
                     "n": 1079,
                     "null_reason": null,
                     "ratio": 0.1276,
-                    "sum_abs_actual_krw": 2278270
+                    "sum_abs_actual_krw": 2278269.5
                   },
                   "wins": 411
                 },
@@ -4354,7 +4355,7 @@
                     "n": 1079,
                     "null_reason": null,
                     "ratio": 0.2254,
-                    "sum_abs_actual_krw": 2278270
+                    "sum_abs_actual_krw": 2278269.5
                   },
                   "wins": 337
                 }
@@ -4391,7 +4392,7 @@
                   "n": 1087,
                   "null_reason": null,
                   "ratio": 0.1289,
-                  "sum_abs_actual_krw": 2297170
+                  "sum_abs_actual_krw": 2297169.5
                 }
               },
               "persistence": {
@@ -4402,7 +4403,7 @@
                   "n": 1087,
                   "null_reason": null,
                   "ratio": 0.1335,
-                  "sum_abs_actual_krw": 2297170
+                  "sum_abs_actual_krw": 2297169.5
                 }
               },
               "rolling_mean_28d": {
@@ -4413,7 +4414,7 @@
                   "n": 1096,
                   "null_reason": null,
                   "ratio": 0.1322,
-                  "sum_abs_actual_krw": 2313550
+                  "sum_abs_actual_krw": 2313549.5
                 }
               },
               "rolling_median_28d": {
@@ -4424,7 +4425,7 @@
                   "n": 1096,
                   "null_reason": null,
                   "ratio": 0.1307,
-                  "sum_abs_actual_krw": 2313550
+                  "sum_abs_actual_krw": 2313549.5
                 }
               },
               "seasonal_naive_52w": {
@@ -4435,7 +4436,7 @@
                   "n": 1088,
                   "null_reason": null,
                   "ratio": 0.2252,
-                  "sum_abs_actual_krw": 2294650
+                  "sum_abs_actual_krw": 2294649.5
                 }
               }
             },
@@ -4455,7 +4456,7 @@
                     "n": 1148,
                     "null_reason": null,
                     "ratio": 0.0947,
-                    "sum_abs_actual_krw": 2415674
+                    "sum_abs_actual_krw": 2415674.5
                   },
                   "wins": 515
                 },
@@ -4466,7 +4467,7 @@
                     "n": 1148,
                     "null_reason": null,
                     "ratio": 0.0952,
-                    "sum_abs_actual_krw": 2415674
+                    "sum_abs_actual_krw": 2415674.5
                   }
                 },
                 "rolling_mean_28d": {
@@ -4479,7 +4480,7 @@
                     "n": 1148,
                     "null_reason": null,
                     "ratio": 0.1011,
-                    "sum_abs_actual_krw": 2415674
+                    "sum_abs_actual_krw": 2415674.5
                   },
                   "wins": 470
                 },
@@ -4493,7 +4494,7 @@
                     "n": 1148,
                     "null_reason": null,
                     "ratio": 0.101,
-                    "sum_abs_actual_krw": 2415674
+                    "sum_abs_actual_krw": 2415674.5
                   },
                   "wins": 353
                 },
@@ -4507,7 +4508,7 @@
                     "n": 1148,
                     "null_reason": null,
                     "ratio": 0.221,
-                    "sum_abs_actual_krw": 2415674
+                    "sum_abs_actual_krw": 2415674.5
                   },
                   "wins": 293
                 }
@@ -4544,7 +4545,7 @@
                   "n": 1156,
                   "null_reason": null,
                   "ratio": 0.0946,
-                  "sum_abs_actual_krw": 2434574
+                  "sum_abs_actual_krw": 2434574.5
                 }
               },
               "persistence": {
@@ -4555,7 +4556,7 @@
                   "n": 1156,
                   "null_reason": null,
                   "ratio": 0.0953,
-                  "sum_abs_actual_krw": 2434574
+                  "sum_abs_actual_krw": 2434574.5
                 }
               },
               "rolling_mean_28d": {
@@ -4566,7 +4567,7 @@
                   "n": 1166,
                   "null_reason": null,
                   "ratio": 0.1055,
-                  "sum_abs_actual_krw": 2452334
+                  "sum_abs_actual_krw": 2452334.5
                 }
               },
               "rolling_median_28d": {
@@ -4577,7 +4578,7 @@
                   "n": 1166,
                   "null_reason": null,
                   "ratio": 0.1056,
-                  "sum_abs_actual_krw": 2452334
+                  "sum_abs_actual_krw": 2452334.5
                 }
               },
               "seasonal_naive_52w": {
@@ -4588,7 +4589,7 @@
                   "n": 1158,
                   "null_reason": null,
                   "ratio": 0.2215,
-                  "sum_abs_actual_krw": 2433434
+                  "sum_abs_actual_krw": 2433434.5
                 }
               }
             },
@@ -4610,7 +4611,7 @@
                     "n": 135,
                     "null_reason": null,
                     "ratio": 0.045,
-                    "sum_abs_actual_krw": 282500
+                    "sum_abs_actual_krw": 282500.0
                   },
                   "wins": 29
                 },
@@ -4621,7 +4622,7 @@
                     "n": 135,
                     "null_reason": null,
                     "ratio": 0.0339,
-                    "sum_abs_actual_krw": 282500
+                    "sum_abs_actual_krw": 282500.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -4634,7 +4635,7 @@
                     "n": 135,
                     "null_reason": null,
                     "ratio": 0.1183,
-                    "sum_abs_actual_krw": 282500
+                    "sum_abs_actual_krw": 282500.0
                   },
                   "wins": 25
                 },
@@ -4648,7 +4649,7 @@
                     "n": 135,
                     "null_reason": null,
                     "ratio": 0.1052,
-                    "sum_abs_actual_krw": 282500
+                    "sum_abs_actual_krw": 282500.0
                   },
                   "wins": 15
                 },
@@ -4662,7 +4663,7 @@
                     "n": 135,
                     "null_reason": null,
                     "ratio": 0.3402,
-                    "sum_abs_actual_krw": 282500
+                    "sum_abs_actual_krw": 282500.0
                   },
                   "wins": 13
                 }
@@ -4699,7 +4700,7 @@
                   "n": 152,
                   "null_reason": null,
                   "ratio": 0.0517,
-                  "sum_abs_actual_krw": 316945
+                  "sum_abs_actual_krw": 316945.0
                 }
               },
               "persistence": {
@@ -4710,7 +4711,7 @@
                   "n": 163,
                   "null_reason": null,
                   "ratio": 0.0387,
-                  "sum_abs_actual_krw": 336200
+                  "sum_abs_actual_krw": 336200.0
                 }
               },
               "rolling_mean_28d": {
@@ -4721,7 +4722,7 @@
                   "n": 152,
                   "null_reason": null,
                   "ratio": 0.1274,
-                  "sum_abs_actual_krw": 316945
+                  "sum_abs_actual_krw": 316945.0
                 }
               },
               "rolling_median_28d": {
@@ -4732,7 +4733,7 @@
                   "n": 152,
                   "null_reason": null,
                   "ratio": 0.1171,
-                  "sum_abs_actual_krw": 316945
+                  "sum_abs_actual_krw": 316945.0
                 }
               },
               "seasonal_naive_52w": {
@@ -4743,7 +4744,7 @@
                   "n": 143,
                   "null_reason": null,
                   "ratio": 0.3435,
-                  "sum_abs_actual_krw": 297545
+                  "sum_abs_actual_krw": 297545.0
                 }
               }
             },
@@ -4763,7 +4764,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.1126,
-                    "sum_abs_actual_krw": 103240
+                    "sum_abs_actual_krw": 103240.0
                   },
                   "wins": 22
                 },
@@ -4774,7 +4775,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.0887,
-                    "sum_abs_actual_krw": 103240
+                    "sum_abs_actual_krw": 103240.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -4787,7 +4788,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.1478,
-                    "sum_abs_actual_krw": 103240
+                    "sum_abs_actual_krw": 103240.0
                   },
                   "wins": 8
                 },
@@ -4801,7 +4802,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.1537,
-                    "sum_abs_actual_krw": 103240
+                    "sum_abs_actual_krw": 103240.0
                   },
                   "wins": 4
                 },
@@ -4815,7 +4816,7 @@
                     "n": 50,
                     "null_reason": null,
                     "ratio": 0.3535,
-                    "sum_abs_actual_krw": 103240
+                    "sum_abs_actual_krw": 103240.0
                   },
                   "wins": 7
                 }
@@ -4852,7 +4853,7 @@
                   "n": 62,
                   "null_reason": null,
                   "ratio": 0.1825,
-                  "sum_abs_actual_krw": 127075
+                  "sum_abs_actual_krw": 127075.0
                 }
               },
               "persistence": {
@@ -4863,7 +4864,7 @@
                   "n": 69,
                   "null_reason": null,
                   "ratio": 0.1313,
-                  "sum_abs_actual_krw": 139085
+                  "sum_abs_actual_krw": 139085.0
                 }
               },
               "rolling_mean_28d": {
@@ -4874,7 +4875,7 @@
                   "n": 62,
                   "null_reason": null,
                   "ratio": 0.1555,
-                  "sum_abs_actual_krw": 127075
+                  "sum_abs_actual_krw": 127075.0
                 }
               },
               "rolling_median_28d": {
@@ -4885,7 +4886,7 @@
                   "n": 62,
                   "null_reason": null,
                   "ratio": 0.1765,
-                  "sum_abs_actual_krw": 127075
+                  "sum_abs_actual_krw": 127075.0
                 }
               },
               "seasonal_naive_52w": {
@@ -4896,7 +4897,7 @@
                   "n": 98,
                   "null_reason": null,
                   "ratio": 0.2891,
-                  "sum_abs_actual_krw": 189545
+                  "sum_abs_actual_krw": 189545.0
                 }
               }
             },
@@ -5004,7 +5005,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.8037,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "persistence": {
@@ -5015,7 +5016,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.5692,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "rolling_mean_28d": {
@@ -5026,7 +5027,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.1923,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "rolling_median_28d": {
@@ -5037,7 +5038,7 @@
                   "n": 3,
                   "null_reason": null,
                   "ratio": 0.1352,
-                  "sum_abs_actual_krw": 4770
+                  "sum_abs_actual_krw": 4770.0
                 }
               },
               "seasonal_naive_52w": {
@@ -5048,7 +5049,7 @@
                   "n": 81,
                   "null_reason": null,
                   "ratio": 0.2342,
-                  "sum_abs_actual_krw": 148900
+                  "sum_abs_actual_krw": 148900.0
                 }
               }
             },
@@ -5068,7 +5069,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.0799,
-                    "sum_abs_actual_krw": 208650
+                    "sum_abs_actual_krw": 208650.0
                   },
                   "wins": 29
                 },
@@ -5079,7 +5080,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.0649,
-                    "sum_abs_actual_krw": 208650
+                    "sum_abs_actual_krw": 208650.0
                   }
                 },
                 "rolling_mean_28d": {
@@ -5092,7 +5093,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.1379,
-                    "sum_abs_actual_krw": 208650
+                    "sum_abs_actual_krw": 208650.0
                   },
                   "wins": 24
                 },
@@ -5106,7 +5107,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.1304,
-                    "sum_abs_actual_krw": 208650
+                    "sum_abs_actual_krw": 208650.0
                   },
                   "wins": 12
                 },
@@ -5120,7 +5121,7 @@
                     "n": 100,
                     "null_reason": null,
                     "ratio": 0.3521,
-                    "sum_abs_actual_krw": 208650
+                    "sum_abs_actual_krw": 208650.0
                   },
                   "wins": 14
                 }
@@ -5157,7 +5158,7 @@
                   "n": 112,
                   "null_reason": null,
                   "ratio": 0.1022,
-                  "sum_abs_actual_krw": 232485
+                  "sum_abs_actual_krw": 232485.0
                 }
               },
               "persistence": {
@@ -5168,7 +5169,7 @@
                   "n": 119,
                   "null_reason": null,
                   "ratio": 0.0833,
-                  "sum_abs_actual_krw": 244005
+                  "sum_abs_actual_krw": 244005.0
                 }
               },
               "rolling_mean_28d": {
@@ -5179,7 +5180,7 @@
                   "n": 112,
                   "null_reason": null,
                   "ratio": 0.1465,
-                  "sum_abs_actual_krw": 232485
+                  "sum_abs_actual_krw": 232485.0
                 }
               },
               "rolling_median_28d": {
@@ -5190,7 +5191,7 @@
                   "n": 112,
                   "null_reason": null,
                   "ratio": 0.1442,
-                  "sum_abs_actual_krw": 232485
+                  "sum_abs_actual_krw": 232485.0
                 }
               },
               "seasonal_naive_52w": {
@@ -5201,7 +5202,7 @@
                   "n": 123,
                   "null_reason": null,
                   "ratio": 0.3352,
-                  "sum_abs_actual_krw": 249780
+                  "sum_abs_actual_krw": 249780.0
                 }
               }
             },

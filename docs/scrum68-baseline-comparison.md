@@ -231,6 +231,8 @@ lag=1에서 첫 검증일 값은 적합에 무관, lag 1·3 모두 가장 이른
 정의(JSON `metric_definitions.wape`): `WAPE = sum(|예측 − 실측|) / sum(|실측|)`, 품목·단위 × horizon × lag 한 칸 안에서만 계산(품목 간 합산 없음).
 값은 비율, 소수 4자리(아래 표는 ×100 한 %, 소수 2자리). `wape_common`(공통 cohort, n 같음, 모델 간 비교 가능)과
 `wape_own`(모델 자체 coverage, n 다름, 비교 불가)을 따로 둡니다. n=0이면 `null`+`EMPTY_SAMPLE`, 분모가 정확히 0이면 `null`+`ZERO_DENOMINATOR`.
+분모 `sum_abs_actual_krw`는 비율 계산에 쓴 값 그대로의 실수(`math.fsum`, 원 단위 반올림 없음 — .5원 중앙값·아주 작은 양수 보존)이고, 정확히 0이면 `0.0`, 빈 표본이면 `null`입니다.
+(독립 검토 지적으로 `a158807`에서 수정·산출물 재생성. 비율·MAE·Markdown 표는 바뀌지 않음.)
 
 lag=1, 공통 cohort WAPE(%) — n은 6.1의 공통 n과 같음:
 
@@ -251,4 +253,7 @@ seas52w 44.78%, n=95) **서로 다른 표본이라 비교·성능 주장에 쓰�
 추가 테스트(합성, 결정적, `tests/test_baseline_compare.py`): 공식·4자리 반올림·단순 평균 백분율 오차와 다름, 빈 표본/0 분모 `null`+이유, 매우 작은 분모에 epsilon 없음,
 비유한 값 거부, 칸마다 `wape_common.n = common.n`·`wape_own.n = predicted`·공통 분모 동일, WAPE×분모/n ≈ MAE, 독립 재계산 일치, 품목 간 합산 없음,
 기존 JSON 키 집합 불변, Markdown % 표기, CLI 출력. 일부러 (a) 0 분모를 epsilon 비교로, (b) 비율 대신 %로 바꾸면 각각 1개·4개 테스트가 실패했습니다(원복 후 통과).
-검증: `uv run pytest` 306 passed, `ruff check`·`ruff format --check` 통과, `uv build --wheel` 성공.
+분모 정밀도 회귀 테스트(`a158807`): 소수 분모 1.5, 매우 작은 양수(1e-9·5e-324, JSON 표기 포함), 정확한 0과 빈 표본 구분, .5원 대표값이 생기는 합성 백테스트 통합 사례.
+원래 `round(denom)`으로 되돌리면 이 4개가 실패합니다.
+검증(최초): `uv run pytest` 306 passed, `ruff check`·`ruff format --check` 통과, `uv build --wheel` 성공.
+검증(분모 수정 후): `uv run pytest` 310 passed, `ruff check`·`ruff format --check` 통과, `uv build --wheel` 성공.
