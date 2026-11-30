@@ -527,3 +527,253 @@ def test_markdown_has_single_trailing_newline(tmp_path: Path) -> None:
     text = bt.render_markdown(result)
     assert text.endswith("|\n")
     assert not text.endswith("\n\n")
+
+
+# --- WAPE (SCRUM-68, Notion D20/D21) ----------------------------------------------------
+
+
+def test_wape_formula_and_rounding() -> None:
+    # |110-100| + |90-200| = 120 ; 100 + 200 = 300 -> 0.4
+    assert bt.wape([(110.0, 100.0), (90.0, 200.0)]) == {
+        "n": 2,
+        "sum_abs_actual_krw": 300.0,
+        "ratio": 0.4,
+        "null_reason": None,
+    }
+    # 1/3 -> rounded to 4 decimals (ratio, not percent)
+    assert bt.wape([(4.0, 3.0)])["ratio"] == 0.3333
+    # not the mean of per-target percentage errors (that would be (0.5 + 0.01)/2)
+    assert bt.wape([(3.0, 2.0), (1001.0, 1000.0)])["ratio"] == round(2 / 1002, 4)
+    # perfect forecast
+    assert bt.wape([(5.0, 5.0)])["ratio"] == 0.0
+
+
+def test_wape_empty_and_zero_denominator_are_null_with_reason() -> None:
+    assert bt.wape([]) == {
+        "n": 0,
+        "sum_abs_actual_krw": None,
+        "ratio": None,
+        "null_reason": "EMPTY_SAMPLE",
+    }
+    zero = bt.wape([(3.0, 0.0), (0.0, 0.0)])
+    assert zero == {
+        "n": 2,
+        "sum_abs_actual_krw": 0.0,
+        "ratio": None,
+        "null_reason": "ZERO_DENOMINATOR",
+    }
+    # a single non-zero actual is enough: no epsilon, exact comparison
+    tiny = bt.wape([(1.0, 0.0), (0.0, 1e-9)])
+    assert tiny["null_reason"] is None and tiny["ratio"] == round(1.000000001 / 1e-9, 4)
+    with pytest.raises(ValueError, match="WAPE_NON_FINITE_VALUE"):
+        bt.wape([(math.nan, 1.0)])
+    with pytest.raises(ValueError, match="WAPE_NON_FINITE_VALUE"):
+        bt.wape([(1.0, math.inf)])
+
+
+def _wape_result() -> dict:
+    return bt.run_backtest(
+        aggregate(_synthetic_rows()),
+        train_end=date(2024, 6, 30),
+        test_end=date(2024, 12, 31),
+        horizons=(1, 28),
+        lag=1,
+    )
+
+
+def test_backtest_wape_common_and_own_samples_are_separate_and_consistent() -> None:
+    result = _wape_result()
+    for by_h in result["results"].values():
+        for cell in by_h.values():
+            n_common = cell["common"]["n"]
+            base_common = cell["common"]["models"][bt.BASELINE]["wape_common"]
+            for m, own in cell["models"].items():
+                wc = cell["common"]["models"][m]["wape_common"]
+                wo = own["wape_own"]
+                # n of each sample is reported and matches its definition
+                assert wc["n"] == n_common
+                assert wo["n"] == own["predicted"]
+                # the common denominator is the same sample for every model
+                assert wc["sum_abs_actual_krw"] == base_common["sum_abs_actual_krw"]
+                if n_common == 0:
+                    assert wc["ratio"] is None and wc["null_reason"] == "EMPTY_SAMPLE"
+                    assert cell["common"]["models"][m]["mae_krw"] is None
+                else:
+                    assert wc["ratio"] is not None and wc["null_reason"] is None
+                    # WAPE * sum|actual| / n == MAE (up to rounding of both)
+                    mae = cell["common"]["models"][m]["mae_krw"]
+                    approx = wc["ratio"] * wc["sum_abs_actual_krw"] / n_common
+                    assert abs(approx - mae) <= 1 + 1e-4 * wc["sum_abs_actual_krw"] / n_common
+                if wo["n"] == 0:
+                    assert wo["null_reason"] == "EMPTY_SAMPLE"
+
+
+def test_empty_common_cohort_reports_null_wape_not_a_ranking() -> None:
+    names = ["persistence", "rolling_mean_28d"]
+    out = bt._cohort_metrics([], [], [], names)
+    assert out["n"] == 0 and "mean_actual_krw" not in out
+    for m in names:
+        assert out["models"][m]["wape_common"] == {
+            "n": 0,
+            "sum_abs_actual_krw": None,
+            "ratio": None,
+            "null_reason": "EMPTY_SAMPLE",
+        }
+        assert out["models"][m]["mae_krw"] is None
+        assert out["models"][m]["rel_mae_vs_persistence"] is None
+    assert out["models"]["rolling_mean_28d"]["wins"] == 0
+
+
+def test_wape_is_per_item_unit_and_matches_recomputation() -> None:
+    series = aggregate(_synthetic_rows())
+    result = _wape_result()
+    # recompute persistence common-cohort WAPE for one cell from tasks and predictions
+    group, h = next(
+        (g, h) for g, by_h in result["results"].items() for h, c in by_h.items() if c["common"]["n"]
+    )
+    tasks = bt.make_tasks(
+        series, (int(h),), 1, date(2024, 7, 1), date(2024, 12, 31), date(2024, 7, 1)
+    )
+    tasks = [t for t in tasks if bt.item_group(t.key) == group]
+    p = Persistence()
+    pairs = [
+        (p.predict(SeriesHistory(series[t.key]).until(t.cutoff), t.target), t.actual) for t in tasks
+    ]
+    pairs = [(a, b) for a, b in pairs if a is not None]
+    own = result["results"][group][h]["models"]["persistence"]["wape_own"]
+    assert own == bt.wape(pairs)
+    # units are never pooled: every group key ends with exactly one unit, no global WAPE
+    assert all(g.count("/") == 3 for g in result["results"])
+    assert "wape" not in result["summary_groups_better_than_persistence"]
+
+
+def test_existing_json_fields_unchanged_by_wape(tmp_path: Path) -> None:
+    result = _wape_result()
+    for by_h in result["results"].values():
+        for cell in by_h.values():
+            for own in cell["models"].values():
+                assert set(own) == {"predicted", "coverage", "mae_own_krw", "wape_own"}
+            for m, entry in cell["common"]["models"].items():
+                expected = {"mae_krw", "rel_mae_vs_persistence", "wape_common"}
+                if m != bt.BASELINE:
+                    expected |= {"wins", "losses", "ties", "regions_better"}
+                assert set(entry) == expected
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows())
+    full = bt.run_experiment(
+        snap, train_end=date(2024, 6, 30), test_end=date(2024, 12, 31), horizons=(1,), lags=(1,)
+    )
+    assert full["experiment_schema"] == 1 and full["experiment_id"] == "scrum68-baseline-v1"
+    assert full["metric_definitions"]["wape"]["version"] == "WAPE_V1"
+    md = bt.render_markdown(full)
+    assert "WAPE (WAPE_V1" in md and "%" in md
+
+
+def test_markdown_wape_formatting() -> None:
+    assert bt._fmt_wape(bt.wape([(110.0, 100.0), (90.0, 200.0)])) == "40.00% (n=2)"
+    assert bt._fmt_wape(bt.wape([(4.0, 3.0)])) == "33.33% (n=1)"
+    assert bt._fmt_wape(bt.wape([])) == "— EMPTY_SAMPLE (n=0)"
+    assert bt._fmt_wape(bt.wape([(1.0, 0.0)])) == "— ZERO_DENOMINATOR (n=1)"
+
+
+def test_cli_prints_wape_definition_and_null_cells(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows())
+    args = ["baseline-compare", "--snapshot-dir", str(snap), "--out-dir", str(tmp_path / "o")]
+    args += ["--train-end", "2024-06-30", "--test-end", "2024-12-31", "--horizons", "1,28"]
+    assert main([*args, "--lags", "1"]) == 0
+    out = capsys.readouterr().out
+    assert "WAPE_V1 = sum(abs(predicted - actual)) / sum(abs(actual))" in out
+    assert "common-cohort WAPE null in" in out and "EMPTY_SAMPLE=" in out
+
+
+# --- WAPE denominator precision (independent review fix) --------------------------------
+
+
+def test_wape_fractional_denominator_is_reported_exactly() -> None:
+    # region medians can end in .5 KRW: the reported denominator must be the one divided by
+    w = bt.wape([(2.0, 1.5)])
+    assert w == {"n": 1, "sum_abs_actual_krw": 1.5, "ratio": 0.3333, "null_reason": None}
+    assert type(w["sum_abs_actual_krw"]) is float
+    # reproducible from the report alone (before the 4-decimal rounding of the ratio)
+    assert w["ratio"] == round(abs(2.0 - 1.5) / w["sum_abs_actual_krw"], bt.WAPE_DECIMALS)
+    # several half-KRW actuals: exact sum, not rounded (banker's rounding would give 1002)
+    w2 = bt.wape([(1000.0, 1000.5), (1.0, 1.5), (0.0, 0.5)])
+    assert w2["sum_abs_actual_krw"] == 1002.5
+
+
+def test_wape_tiny_positive_denominator_never_shown_as_zero() -> None:
+    w = bt.wape([(1.0, 0.0), (0.0, 1e-9)])
+    assert w["null_reason"] is None
+    assert w["sum_abs_actual_krw"] == 1e-9 and w["sum_abs_actual_krw"] > 0
+    assert w["ratio"] == round(1.000000001 / 1e-9, bt.WAPE_DECIMALS)
+    # the JSON text keeps it lossless (shortest round-trip repr), not "0"
+    text = bt.dump_json({"w": w})
+    assert '"sum_abs_actual_krw": 1e-09' in text
+    assert json.loads(text)["w"]["sum_abs_actual_krw"] == 1e-9
+    # smallest positive float still distinct from an exact zero
+    assert bt.wape([(0.0, 5e-324)])["sum_abs_actual_krw"] == 5e-324
+
+
+def test_wape_exact_zero_and_empty_stay_distinct() -> None:
+    zero = bt.wape([(3.0, 0.0), (0.0, -0.0)])
+    assert zero["null_reason"] == "ZERO_DENOMINATOR" and zero["ratio"] is None
+    assert zero["sum_abs_actual_krw"] == 0.0 and type(zero["sum_abs_actual_krw"]) is float
+    assert zero["n"] == 2
+    empty = bt.wape([])
+    assert empty["null_reason"] == "EMPTY_SAMPLE" and empty["n"] == 0
+    assert empty["sum_abs_actual_krw"] is None
+    assert json.loads(bt.dump_json([zero, empty])) == [zero, empty]
+    assert bt._fmt_wape(zero) == "— ZERO_DENOMINATOR (n=2)"
+    assert bt._fmt_wape(empty) == "— EMPTY_SAMPLE (n=0)"
+
+
+def _half_krw_rows() -> list[dict[str, str]]:
+    # like _synthetic_rows, but market B is 21 KRW above A -> every region median ends in .5
+    rows = []
+    start = date(2023, 1, 2)
+    for i in range(730):
+        d = start + timedelta(days=i)
+        if d.weekday() >= 5:
+            continue
+        for country, offset in (("3311", 0), ("3511", 50)):
+            if country == "3511" and d == date(2024, 8, 1):
+                continue  # one missing region-day -> odd sample sizes -> sums ending in .5
+            price = 1000 + offset + (i * 13) % 200
+            rows.append(row(d.isoformat(), price, country=country))
+            rows.append(row(d.isoformat(), price + 21, country=country, market="B", code="2"))
+    return rows
+
+
+def test_backtest_half_krw_medians_keep_exact_wape_denominator() -> None:
+    series = aggregate(_half_krw_rows())
+    assert all(a.price.denominator == 2 for v in series.values() for a in v)
+    result = bt.run_backtest(
+        series, train_end=date(2024, 6, 30), test_end=date(2024, 12, 31), horizons=(1, 7), lag=1
+    )
+    result = json.loads(bt.dump_json(result))  # check the values as written to disk
+    fractional = 0
+    for group, by_h in result["results"].items():
+        for h, cell in by_h.items():
+            tasks = bt.make_tasks(
+                series, (int(h),), 1, date(2024, 7, 1), date(2024, 12, 31), date(2024, 7, 1)
+            )
+            tasks = [t for t in tasks if bt.item_group(t.key) == group]
+            p = Persistence()
+            pairs = [
+                (p.predict(SeriesHistory(series[t.key]).until(t.cutoff), t.target), t.actual)
+                for t in tasks
+            ]
+            pairs = [(a, b) for a, b in pairs if a is not None]
+            own = cell["models"]["persistence"]["wape_own"]
+            denom = math.fsum(abs(b) for _, b in pairs)
+            assert own["sum_abs_actual_krw"] == denom
+            num = math.fsum(abs(a - b) for a, b in pairs)
+            assert own["ratio"] == round(num / own["sum_abs_actual_krw"], bt.WAPE_DECIMALS)
+            for entry in cell["common"]["models"].values():
+                wc = entry["wape_common"]
+                assert isinstance(wc["sum_abs_actual_krw"], float)
+                if wc["sum_abs_actual_krw"] != round(wc["sum_abs_actual_krw"]):
+                    fractional += 1
+    # the old rounding would have hidden these .5 KRW denominators
+    assert fractional > 0

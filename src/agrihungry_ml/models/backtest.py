@@ -17,6 +17,12 @@ Design (SCRUM-43/68 exploratory comparison, not a production model):
   features are cut off at each training task's own ``base - lag`` (< T).
 * metrics are reported per item identity + unit (never pooled across price units) and per
   horizon. The primary comparison is the common cohort where every model forecasts.
+* WAPE (``WAPE_V1``) = sum(|predicted - actual|) / sum(|actual|) over one sample, reported as a
+  ratio rounded to 4 decimals (x100 = percent); the reported denominator is the exact,
+  unrounded float sum the ratio was divided by. It is ``null`` with a reason for an empty
+  sample (``EMPTY_SAMPLE``) or a zero denominator (``ZERO_DENOMINATOR``); it is never
+  computed across item groups (units). Common-cohort WAPE (``wape_common``, n = common n) and
+  each model's own-coverage WAPE (``wape_own``, n = that model's predictions) are separate.
 """
 
 from __future__ import annotations
@@ -61,6 +67,10 @@ DEFAULT_TEST_END = date(2026, 11, 29)
 BASELINE = "persistence"
 ROWS_FILE = "market_rows.csv"
 MANIFEST_FILE = "manifest.json"
+WAPE_VERSION = "WAPE_V1"
+WAPE_DECIMALS = 4
+WAPE_EMPTY = "EMPTY_SAMPLE"
+WAPE_ZERO_DENOMINATOR = "ZERO_DENOMINATOR"
 
 
 class SnapshotError(ValueError):
@@ -161,6 +171,44 @@ def make_tasks(
 
 def _mae(errors: Sequence[float]) -> float | None:
     return fmean(errors) if errors else None
+
+
+def wape(pairs: Sequence[tuple[float, float]]) -> dict[str, Any]:
+    """WAPE of ``(predicted, actual)`` pairs from a single item group (one price unit).
+
+    Returns ``n`` (pairs scored), ``sum_abs_actual_krw`` (the denominator), ``ratio``
+    (rounded to ``WAPE_DECIMALS``; ``None`` when not defined) and ``null_reason``
+    (``EMPTY_SAMPLE``, ``ZERO_DENOMINATOR`` or ``None``).
+
+    ``sum_abs_actual_krw`` is the exact value the ratio was divided by: a ``float`` equal to
+    ``math.fsum(abs(actual))`` (correctly rounded; exact for half-KRW medians), never rounded
+    to KRW, so a positive denominator such as ``1.5`` or ``1e-9`` is never shown as ``0`` or
+    ``2``. It is ``0.0`` only when the sum is exactly zero (``ZERO_DENOMINATOR``) and ``None``
+    for an empty sample (``EMPTY_SAMPLE``). JSON writes it with Python's shortest round-trip
+    ``repr``, so the reported value reproduces the division. The denominator is compared with
+    exact zero; no epsilon, clipping or substitute value is used.
+    """
+    for p, a in pairs:
+        if not (math.isfinite(p) and math.isfinite(a)):
+            raise ValueError("WAPE_NON_FINITE_VALUE")
+    n = len(pairs)
+    if n == 0:
+        return {"n": 0, "sum_abs_actual_krw": None, "ratio": None, "null_reason": WAPE_EMPTY}
+    denom = math.fsum(abs(a) for _, a in pairs)
+    if denom == 0:
+        return {
+            "n": n,
+            "sum_abs_actual_krw": denom,
+            "ratio": None,
+            "null_reason": WAPE_ZERO_DENOMINATOR,
+        }
+    num = math.fsum(abs(p - a) for p, a in pairs)
+    return {
+        "n": n,
+        "sum_abs_actual_krw": denom,
+        "ratio": round(num / denom, WAPE_DECIMALS),
+        "null_reason": None,
+    }
 
 
 def _round_krw(x: float | None) -> int | None:
@@ -286,11 +334,13 @@ def run_backtest(
     for (group, h), idx in sorted(cells.items()):
         cell: dict[str, Any] = {"targets": len(idx), "models": {}}
         for m in names:
-            errs = [abs(preds[i][m] - tasks[i].actual) for i in idx if preds[i][m] is not None]  # type: ignore[operator]
+            own = [(preds[i][m], tasks[i].actual) for i in idx if preds[i][m] is not None]
+            errs = [abs(p - a) for p, a in own]  # type: ignore[operator]
             cell["models"][m] = {
                 "predicted": len(errs),
                 "coverage": round(len(errs) / len(idx), 2),
                 "mae_own_krw": _round_krw(_mae(errs)),
+                "wape_own": wape(own),  # type: ignore[arg-type]
             }
         common = [i for i in idx if all(preds[i][m] is not None for m in names)]
         stable = []
@@ -352,6 +402,7 @@ def _cohort_metrics(
         entry: dict[str, Any] = {
             "mae_krw": _round_krw(mae),
             "rel_mae_vs_persistence": _ratio(mae, base_mae),
+            "wape_common": wape([(preds[i][m], tasks[i].actual) for i in idx]),  # type: ignore[misc]
         }
         if m != BASELINE:
             entry["wins"] = sum(1 for i in idx if err[i] < base_err[i])
@@ -453,10 +504,40 @@ def run_experiment(
                 ">=30 samples",
             },
         },
+        "metric_definitions": METRIC_DEFINITIONS,
         "data": data_summary(series),
         "test_period_days": {g: dict(sorted(c.items())) for g, c in sorted(test_days.items())},
         "runs": runs,
     }
+
+
+METRIC_DEFINITIONS: dict[str, Any] = {
+    "wape": {
+        "version": WAPE_VERSION,
+        "formula": "sum(abs(predicted - actual)) / sum(abs(actual))",
+        "scope": "one item group (item identity + price unit) x horizon x lag; never pooled "
+        "across item groups or units",
+        "value": f"ratio (not percent), computed from unrounded predictions and actuals, then "
+        f"rounded with Python round() to {WAPE_DECIMALS} decimals; percent = ratio x 100",
+        "samples": {
+            "wape_common": "results[group][h].common.models[m]: the common cohort where every "
+            "model forecasts; n = common.n, identical for all models (comparable across models)",
+            "wape_own": "results[group][h].models[m]: that model's own non-abstaining targets; "
+            "n = predicted, differs per model (not comparable across models)",
+        },
+        "denominator": "sum_abs_actual_krw = math.fsum(abs(actual)) as a float, exactly the "
+        "value the ratio is divided by; not rounded to KRW (half-KRW region medians are kept, "
+        "a tiny positive sum is never shown as 0); 0.0 only for an exact zero sum, null for an "
+        "empty sample; JSON uses the shortest round-trip repr",
+        "null_rules": {
+            WAPE_EMPTY: "n = 0: ratio null, sum_abs_actual_krw null; no performance claim",
+            WAPE_ZERO_DENOMINATOR: "n > 0 and sum(abs(actual)) == 0 exactly: ratio null "
+            "(no epsilon, no substitute value)",
+        },
+        "note": "on one sample the WAPE ratio between two models equals their MAE ratio; "
+        "WAPE adds a scale-free level, not new ranking information",
+    }
+}
 
 
 def dump_json(result: dict[str, Any]) -> str:
@@ -533,4 +614,31 @@ def render_markdown(result: dict[str, Any]) -> str:
                     + f" / {_fmt(cell['common_changed_markets'])} |"
                 )
             lines.append("")
+            lines += _wape_table(by_h, names)
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _fmt_wape(w: dict[str, Any]) -> str:
+    if w["ratio"] is None:
+        return f"— {w['null_reason']} (n={w['n']})"
+    return f"{w['ratio'] * 100:.2f}% (n={w['n']})"
+
+
+def _wape_table(by_h: dict[str, Any], names: list[str]) -> list[str]:
+    lines = [
+        f"WAPE ({WAPE_VERSION}; percent = ratio x 100 from the ratio rounded to {WAPE_DECIMALS} "
+        "decimals). Left: common cohort (same n for all models, comparable). Right: the "
+        "model's own coverage (n differs per model, not comparable across models).",
+        "",
+        "| h | " + " | ".join(f"{SHORT[m]} WAPE common / own" for m in names) + " |",
+        "| --- |" + " --- |" * len(names),
+    ]
+    for h, cell in by_h.items():
+        parts = [
+            f"{_fmt_wape(cell['common']['models'][m]['wape_common'])} / "
+            f"{_fmt_wape(cell['models'][m]['wape_own'])}"
+            for m in names
+        ]
+        lines.append(f"| {h} | " + " | ".join(parts) + " |")
+    lines.append("")
+    return lines
