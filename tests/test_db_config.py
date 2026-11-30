@@ -1,3 +1,4 @@
+import logging
 import socket
 from pathlib import Path
 
@@ -201,3 +202,67 @@ def test_cli_reads_default_env_local(
 
     assert main(["check-db-config"]) == EXIT_READY
     assert "[found]" in capsys.readouterr().out
+
+
+SPACED_PASSWORD = "  db-pass-SENTINEL-7d2f \t"  # noqa: S105 - test sentinel
+SPACED_USER = " db-user-SENTINEL-91aa "
+
+
+def test_credentials_keep_surrounding_whitespace_from_environment() -> None:
+    status = load_db_config(environ={ML_DB_USERNAME: SPACED_USER, ML_DB_PASSWORD: SPACED_PASSWORD})
+
+    assert status.ready
+    target = status.target()
+    assert target.password == SPACED_PASSWORD
+    assert target.username == SPACED_USER
+
+
+def test_quoted_file_credentials_keep_surrounding_whitespace(tmp_path: Path) -> None:
+    env_file = tmp_path / "quoted.env"
+    env_file.write_text(
+        f'{ML_DB_USERNAME}="{SPACED_USER}"\n{ML_DB_PASSWORD}="{SPACED_PASSWORD}"\n',
+        encoding="utf-8",
+    )
+
+    target = load_db_config(env_file, environ={}).target()
+
+    assert target.password == SPACED_PASSWORD
+    assert target.username == SPACED_USER
+
+
+@pytest.mark.parametrize("blank", ["", " ", "\t", " \t\n "])
+@pytest.mark.parametrize("variable", [ML_DB_USERNAME, ML_DB_PASSWORD])
+def test_empty_or_whitespace_only_credential_is_missing(variable: str, blank: str) -> None:
+    status = load_db_config(environ=creds_env(**{variable: blank}))
+
+    assert status.missing == (variable,)
+    assert variable not in status.present
+    assert not status.ready
+
+
+def test_non_secret_settings_are_still_trimmed() -> None:
+    status = load_db_config(
+        environ=creds_env(**{ML_DB_HOST: " localhost ", ML_DB_PORT: " 3307\t", ML_DB_NAME: " ah "})
+    )
+
+    target = status.target()
+    assert (target.host, target.port, target.database) == ("localhost", 3307, "ah")
+
+
+def test_spaced_credentials_never_appear_in_repr_logs_or_cli_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    status = load_db_config(environ={ML_DB_USERNAME: SPACED_USER, ML_DB_PASSWORD: SPACED_PASSWORD})
+    text = repr(status) + repr(status.target()) + str(status.target())
+    for secret in (SPACED_PASSWORD, SPACED_USER, SPACED_PASSWORD.strip(), SPACED_USER.strip()):
+        assert secret not in text
+
+    monkeypatch.setenv(ML_DB_USERNAME, SPACED_USER)
+    monkeypatch.setenv(ML_DB_PASSWORD, SPACED_PASSWORD)
+    assert main(["check-db-config"]) == EXIT_READY
+    out = capsys.readouterr()
+    for secret in (SPACED_PASSWORD.strip(), SPACED_USER.strip()):
+        assert secret not in out.out + out.err + caplog.text

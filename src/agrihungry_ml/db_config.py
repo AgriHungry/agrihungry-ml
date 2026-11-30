@@ -15,6 +15,16 @@ Scope (local development stage):
 Precedence and file handling match :mod:`agrihungry_ml.config`: the process environment
 (even a blank value) wins over the dotenv file, blank values count as missing, and an
 explicitly requested env file must exist.
+
+Whitespace handling differs by kind of value:
+
+* Host, port and database name are trimmed before validation (they are not secrets and
+  surrounding whitespace is never meaningful there).
+* ``ML_DB_USERNAME`` and ``ML_DB_PASSWORD`` are credentials and are kept **exactly as
+  read**, including leading/trailing whitespace, so a valid password is never silently
+  changed. A credential that is empty or whitespace-only counts as missing. Note that the
+  dotenv parser itself drops trailing whitespace from *unquoted* file values; quote the
+  value in the file (``ML_DB_PASSWORD=" secret "``) to keep it.
 """
 
 from __future__ import annotations
@@ -45,6 +55,8 @@ OPTIONAL_DB_DEFAULTS: Mapping[str, str] = {
     ML_DB_NAME: "agrihungry",
 }
 ALL_DB_VARIABLES: tuple[str, ...] = (*OPTIONAL_DB_DEFAULTS, *REQUIRED_DB_VARIABLES)
+# Credentials are preserved byte-for-byte (never trimmed); see the module docstring.
+CREDENTIAL_DB_VARIABLES: frozenset[str] = frozenset(REQUIRED_DB_VARIABLES)
 
 _DB_NAME_RE = re.compile(r"[A-Za-z0-9_]{1,64}")
 
@@ -69,7 +81,7 @@ def is_loopback_host(host: str) -> bool:
 
 @dataclass(frozen=True)
 class DbTarget:
-    """Validated connection target. The password is hidden from ``repr``."""
+    """Validated connection target. Username and password are hidden from ``repr``."""
 
     host: str
     port: int
@@ -142,7 +154,13 @@ def load_db_config(
     defaulted: list[str] = []
     for name in ALL_DB_VARIABLES:
         raw = env[name] if name in env else file_values.get(name)
-        value = (raw or "").strip()
+        raw = raw or ""
+        if not raw.strip():
+            value = ""
+        elif name in CREDENTIAL_DB_VARIABLES:
+            value = raw
+        else:
+            value = raw.strip()
         if value:
             values[name] = value
             present.append(name)
