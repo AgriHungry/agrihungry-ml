@@ -45,7 +45,7 @@
   },
   "package_version": "0.1.0",
   "rules": {
-    "availability_assumption": "observation of day d usable from base date d+lag (historical replay assumption; actual publication/revision times unknown)",
+    "availability_assumption": "observation of day d usable from base date d+lag (date-level, inclusive; historical replay assumption; actual publication/revision times unknown)",
     "horizons_days": [
       1,
       7,
@@ -53,7 +53,7 @@
       28
     ],
     "models": {
-      "mean_reversion_fitted": "last*exp(a+b*log(last/rolling_mean_28d)), OLS per item group+horizon on train targets, >=30 samples",
+      "mean_reversion_fitted": "last*exp(a+b*log(last/rolling_mean_28d)), OLS per item group+horizon (regions pooled), fit once on targets <= fit_label_cutoff, >=30 samples",
       "persistence": "last observed aggregate at cutoff, abstain if older than 7 days",
       "rolling_mean_28d": "mean of observed aggregates in the 28 days ending at cutoff, >=3 obs",
       "rolling_median_28d": "median of the same window, >=3 obs",
@@ -62,11 +62,12 @@
     "primary_lag_days": 1,
     "region_rule": "median of VALID market prices per region+item+variety+grade+unit+date; UNKNOWN-code markets included unmerged; DASH counted, never 0, never in median; all-DASH date -> price null, MISSING; no row for dates without source rows",
     "region_rule_version": "REGION_MEDIAN_V1_PROVISIONAL",
-    "split": "train targets <= 2025-11-29; test targets and origins in [2025-11-30, 2026-11-29]",
+    "split": "train period ends 2025-11-29; test targets and origins in [2025-11-30, 2026-11-29]; fitted model uses only targets <= 2025-11-30 - lag (labels available at the first test origin), see runs[].fit_label_cutoff",
     "target": "observed TRADED region daily median (empirical, market set varies); MISSING and no-source days are not scored"
   },
   "runs": [
     {
+      "fit_label_cutoff": "2025-11-29",
       "fitted_mean_reversion": {
         "apple/400-411-05/rank04/10개|h1": {
           "intercept": 0.0021,
@@ -1684,16 +1685,17 @@
       "train_targets": 29928
     },
     {
+      "fit_label_cutoff": "2025-11-27",
       "fitted_mean_reversion": {
         "apple/400-411-05/rank04/10개|h1": {
-          "intercept": 0.003,
-          "n_train": 2814,
-          "slope": -0.2249
+          "intercept": 0.0029,
+          "n_train": 2809,
+          "slope": -0.2214
         },
         "apple/400-411-05/rank04/10개|h14": {
-          "intercept": 0.0124,
-          "n_train": 2629,
-          "slope": -0.5066
+          "intercept": 0.0123,
+          "n_train": 2624,
+          "slope": -0.5063
         },
         "apple/400-411-05/rank04/10개|h28": {
           "intercept": 0.0227,
@@ -1702,18 +1704,18 @@
         },
         "apple/400-411-05/rank04/10개|h7": {
           "intercept": 0.0071,
-          "n_train": 2729,
-          "slope": -0.4213
+          "n_train": 2724,
+          "slope": -0.421
         },
         "cabbage/200-211-03/rank04/1포기|h1": {
-          "intercept": 0.0166,
-          "n_train": 419,
-          "slope": -0.0409
+          "intercept": 0.0147,
+          "n_train": 414,
+          "slope": -0.0532
         },
         "cabbage/200-211-03/rank04/1포기|h14": {
-          "intercept": 0.0868,
-          "n_train": 234,
-          "slope": 0.1948
+          "intercept": 0.0744,
+          "n_train": 230,
+          "slope": 0.143
         },
         "cabbage/200-211-03/rank04/1포기|h28": {
           "intercept": -0.0473,
@@ -1721,39 +1723,39 @@
           "slope": -0.3201
         },
         "cabbage/200-211-03/rank04/1포기|h7": {
-          "intercept": 0.0559,
-          "n_train": 334,
-          "slope": 0.0583
+          "intercept": 0.0503,
+          "n_train": 329,
+          "slope": 0.0292
         },
         "onion/200-245-00/rank04/1kg|h1": {
           "intercept": 0.0009,
-          "n_train": 3577,
-          "slope": -0.2555
+          "n_train": 3572,
+          "slope": -0.2548
         },
         "onion/200-245-00/rank04/1kg|h14": {
-          "intercept": -0.0073,
-          "n_train": 3536,
-          "slope": -0.5133
+          "intercept": -0.0072,
+          "n_train": 3531,
+          "slope": -0.5146
         },
         "onion/200-245-00/rank04/1kg|h28": {
-          "intercept": -0.0122,
-          "n_train": 3479,
-          "slope": -0.5633
+          "intercept": -0.0119,
+          "n_train": 3474,
+          "slope": -0.561
         },
         "onion/200-245-00/rank04/1kg|h7": {
           "intercept": -0.0054,
-          "n_train": 3554,
-          "slope": -0.4946
+          "n_train": 3549,
+          "slope": -0.4951
         },
         "radish/200-231-03/rank04/1개|h1": {
-          "intercept": 0.0143,
-          "n_train": 305,
-          "slope": -0.126
+          "intercept": 0.0142,
+          "n_train": 301,
+          "slope": -0.137
         },
         "radish/200-231-03/rank04/1개|h14": {
-          "intercept": 0.0987,
-          "n_train": 149,
-          "slope": 0.085
+          "intercept": 0.1026,
+          "n_train": 147,
+          "slope": 0.1094
         },
         "radish/200-231-03/rank04/1개|h28": {
           "intercept": 0.14,
@@ -1761,9 +1763,9 @@
           "slope": -0.0028
         },
         "radish/200-231-03/rank04/1개|h7": {
-          "intercept": 0.0394,
-          "n_train": 224,
-          "slope": -0.1191
+          "intercept": 0.0384,
+          "n_train": 220,
+          "slope": -0.13
         }
       },
       "lag_days": 3,
@@ -1782,7 +1784,7 @@
               "models": {
                 "mean_reversion_fitted": {
                   "losses": 739,
-                  "mae_krw": 973,
+                  "mae_krw": 970,
                   "regions_better": 0,
                   "rel_mae_vs_persistence": 1.16,
                   "ties": 0,
@@ -1822,7 +1824,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 2076,
+                "mean_reversion_fitted": 2075,
                 "persistence": 2085,
                 "rolling_mean_28d": 2371,
                 "rolling_median_28d": 2693,
@@ -1832,7 +1834,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 952,
+                "mean_reversion_fitted": 950,
                 "persistence": 816,
                 "rolling_mean_28d": 1546,
                 "rolling_median_28d": 1529,
@@ -1843,7 +1845,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.97,
-                "mae_own_krw": 979,
+                "mae_own_krw": 976,
                 "predicted": 958
               },
               "persistence": {
@@ -1915,7 +1917,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 2330,
+                "mean_reversion_fitted": 2331,
                 "persistence": 2473,
                 "rolling_mean_28d": 2624,
                 "rolling_median_28d": 2569,
@@ -1936,7 +1938,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.91,
-                "mae_own_krw": 1807,
+                "mae_own_krw": 1806,
                 "predicted": 857
               },
               "persistence": {
@@ -2122,7 +2124,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.95,
-                "mae_own_krw": 1640,
+                "mae_own_krw": 1639,
                 "predicted": 912
               },
               "persistence": {
@@ -2155,12 +2157,12 @@
               "mean_actual_krw": 3579,
               "models": {
                 "mean_reversion_fitted": {
-                  "losses": 85,
-                  "mae_krw": 300,
+                  "losses": 89,
+                  "mae_krw": 301,
                   "regions_better": 1,
                   "rel_mae_vs_persistence": 1.06,
                   "ties": 0,
-                  "wins": 55
+                  "wins": 51
                 },
                 "persistence": {
                   "mae_krw": 284,
@@ -2196,7 +2198,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 815,
+                "mean_reversion_fitted": 806,
                 "persistence": 735,
                 "rolling_mean_28d": 735,
                 "rolling_median_28d": 735,
@@ -2206,7 +2208,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 289,
+                "mean_reversion_fitted": 290,
                 "persistence": 275,
                 "rolling_mean_28d": 758,
                 "rolling_median_28d": 638,
@@ -2217,7 +2219,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.84,
-                "mae_own_krw": 300,
+                "mae_own_krw": 301,
                 "predicted": 140
               },
               "persistence": {
@@ -2249,9 +2251,9 @@
               "models": {
                 "mean_reversion_fitted": {
                   "losses": 43,
-                  "mae_krw": 819,
+                  "mae_krw": 773,
                   "regions_better": 0,
-                  "rel_mae_vs_persistence": 1.36,
+                  "rel_mae_vs_persistence": 1.28,
                   "ties": 0,
                   "wins": 7
                 },
@@ -2289,7 +2291,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 2702,
+                "mean_reversion_fitted": 2635,
                 "persistence": 2250,
                 "rolling_mean_28d": 2250,
                 "rolling_median_28d": 2250,
@@ -2299,7 +2301,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 699,
+                "mean_reversion_fitted": 655,
                 "persistence": 499,
                 "rolling_mean_28d": 976,
                 "rolling_median_28d": 1021,
@@ -2310,7 +2312,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.41,
-                "mae_own_krw": 819,
+                "mae_own_krw": 773,
                 "predicted": 50
               },
               "persistence": {
@@ -2433,12 +2435,12 @@
               "mean_actual_krw": 3418,
               "models": {
                 "mean_reversion_fitted": {
-                  "losses": 75,
-                  "mae_krw": 580,
+                  "losses": 71,
+                  "mae_krw": 561,
                   "regions_better": 0,
-                  "rel_mae_vs_persistence": 1.25,
+                  "rel_mae_vs_persistence": 1.21,
                   "ties": 0,
-                  "wins": 25
+                  "wins": 29
                 },
                 "persistence": {
                   "mae_krw": 464,
@@ -2474,7 +2476,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 2322,
+                "mean_reversion_fitted": 2293,
                 "persistence": 2035,
                 "rolling_mean_28d": 2035,
                 "rolling_median_28d": 2035,
@@ -2484,7 +2486,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 526,
+                "mean_reversion_fitted": 507,
                 "persistence": 415,
                 "rolling_mean_28d": 881,
                 "rolling_median_28d": 831,
@@ -2495,7 +2497,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.68,
-                "mae_own_krw": 580,
+                "mae_own_krw": 561,
                 "predicted": 100
               },
               "persistence": {
@@ -2528,12 +2530,12 @@
               "mean_actual_krw": 2102,
               "models": {
                 "mean_reversion_fitted": {
-                  "losses": 832,
+                  "losses": 831,
                   "mae_krw": 126,
                   "regions_better": 0,
                   "rel_mae_vs_persistence": 1.11,
                   "ties": 0,
-                  "wins": 340
+                  "wins": 341
                 },
                 "persistence": {
                   "mae_krw": 114,
@@ -2714,12 +2716,12 @@
               "mean_actual_krw": 2111,
               "models": {
                 "mean_reversion_fitted": {
-                  "losses": 550,
+                  "losses": 549,
                   "mae_krw": 273,
                   "regions_better": 3,
                   "rel_mae_vs_persistence": 0.97,
                   "ties": 0,
-                  "wins": 529
+                  "wins": 530
                 },
                 "persistence": {
                   "mae_krw": 282,
@@ -2755,7 +2757,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 776,
+                "mean_reversion_fitted": 777,
                 "persistence": 861,
                 "rolling_mean_28d": 761,
                 "rolling_median_28d": 724,
@@ -2903,9 +2905,9 @@
               "models": {
                 "mean_reversion_fitted": {
                   "losses": 106,
-                  "mae_krw": 93,
+                  "mae_krw": 94,
                   "regions_better": 0,
-                  "rel_mae_vs_persistence": 1.31,
+                  "rel_mae_vs_persistence": 1.33,
                   "ties": 0,
                   "wins": 29
                 },
@@ -2943,7 +2945,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 49,
+                "mean_reversion_fitted": 51,
                 "persistence": 60,
                 "rolling_mean_28d": 240,
                 "rolling_median_28d": 272,
@@ -2953,7 +2955,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 94,
+                "mean_reversion_fitted": 95,
                 "persistence": 71,
                 "rolling_mean_28d": 248,
                 "rolling_median_28d": 219,
@@ -2964,7 +2966,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.86,
-                "mae_own_krw": 106,
+                "mae_own_krw": 108,
                 "predicted": 152
               },
               "persistence": {
@@ -2996,9 +2998,9 @@
               "models": {
                 "mean_reversion_fitted": {
                   "losses": 28,
-                  "mae_krw": 226,
+                  "mae_krw": 232,
                   "regions_better": 1,
-                  "rel_mae_vs_persistence": 1.24,
+                  "rel_mae_vs_persistence": 1.27,
                   "ties": 0,
                   "wins": 22
                 },
@@ -3036,7 +3038,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 466,
+                "mean_reversion_fitted": 473,
                 "persistence": 324,
                 "rolling_mean_28d": 408,
                 "rolling_median_28d": 426,
@@ -3046,7 +3048,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 181,
+                "mean_reversion_fitted": 187,
                 "persistence": 156,
                 "rolling_mean_28d": 286,
                 "rolling_median_28d": 297,
@@ -3057,7 +3059,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.47,
-                "mae_own_krw": 364,
+                "mae_own_krw": 374,
                 "predicted": 62
               },
               "persistence": {
@@ -3181,9 +3183,9 @@
               "models": {
                 "mean_reversion_fitted": {
                   "losses": 71,
-                  "mae_krw": 168,
+                  "mae_krw": 167,
                   "regions_better": 1,
-                  "rel_mae_vs_persistence": 1.24,
+                  "rel_mae_vs_persistence": 1.23,
                   "ties": 0,
                   "wins": 29
                 },
@@ -3221,7 +3223,7 @@
             },
             "common_changed_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 337,
+                "mean_reversion_fitted": 332,
                 "persistence": 257,
                 "rolling_mean_28d": 360,
                 "rolling_median_28d": 352,
@@ -3231,7 +3233,7 @@
             },
             "common_stable_markets": {
               "mae_krw": {
-                "mean_reversion_fitted": 153,
+                "mean_reversion_fitted": 152,
                 "persistence": 125,
                 "rolling_mean_28d": 281,
                 "rolling_median_28d": 265,
@@ -3242,7 +3244,7 @@
             "models": {
               "mean_reversion_fitted": {
                 "coverage": 0.72,
-                "mae_own_krw": 214,
+                "mae_own_krw": 212,
                 "predicted": 112
               },
               "persistence": {
@@ -3298,7 +3300,7 @@
       },
       "test_start": "2025-11-30",
       "test_tasks": 9486,
-      "train_targets": 29928
+      "train_targets": 29852
     }
   ],
   "test_period_days": {
