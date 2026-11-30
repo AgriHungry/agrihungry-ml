@@ -17,8 +17,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.8.22"
+          python-version: "3.13"
       - name: Install (locked)
         run: uv sync --locked
+      - name: Python version check
+        run: uv run python -c "import sys; print(sys.version); assert sys.version_info[:2] == (3, 13)"
       - name: Lint
         run: uv run ruff check .
       - name: Format check
