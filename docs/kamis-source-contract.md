@@ -265,6 +265,9 @@ uv run agrihungry-ml kamis-probe ... --send [--env-file PATH] [--out-dir DIR]
 9. 누락 시장(지역명 도매/전통시장 4곳)의 원인 확인(기간/품목별 조사 대상 여부). 미확인.
 10. 응답이 요청보다 넓은 구간을 돌려줄 수 있으므로(8.2) 날짜를 요청 구간으로 검사하고 밖의 행은 격리.
 
+> 주석(2026-11-30): 6번은 수집 당시의 원칙입니다. 이후 Notion D19(결정완료(변경 가능))는 원천 `-`를 `MISSING`으로 두되 **원천 행
+> 없음은 `-`와 구분**하라고 정했습니다. 행 없는 날의 API 표현은 아직 미결입니다. 현재 대조: [price-data-contract.md](price-data-contract.md) 5.2.
+
 ## 8. 4년 이력 수집에서 관측한 사실 (2026-11-30, run `history_20221130_20261129`)
 
 요약·표·근거 경로는 [scrum39-sample-findings.md](scrum39-sample-findings.md). 이 run의 120개 응답에서만 본 사실입니다.
