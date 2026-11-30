@@ -1,3 +1,4 @@
+import hashlib
 import json
 import socket
 import urllib.parse
@@ -131,35 +132,93 @@ def test_inclusive_365_day_period_is_allowed() -> None:
     assert q.params()["p_startday"] == "2025-11-30"
 
 
-def test_https_fetch_refuses_http_and_foreign_hosts() -> None:
-    for url in ("http://www.kamis.or.kr/service/price/xml.do", "https://evil.example/x"):
-        with pytest.raises(kp.ProbeError) as info:
-            kp.https_fetch(url, 1.0, 10)
-        assert info.value.code == "INSECURE_OR_FOREIGN_URL"
+REFUSED_ORIGINS = [
+    "http://www.kamis.or.kr/service/price/xml.do",
+    "https://evil.example/x",
+    "https://kamis.or.kr.evil/x",
+    "https://www.kamis.or.kr:8443/x",
+    "https://www.kamis.or.kr:80/x",
+    "https://user@www.kamis.or.kr/x",
+    "https://user:pw@www.kamis.or.kr/x",
+    "https://www.kamis.or.kr@evil.example/x",
+    "https://www.kamis.or.kr:abc/x",
+    "https://www.kamis.or.kr:99999/x",
+    "https://[www.kamis.or.kr/x",
+]
+ACCEPTED_ORIGINS = [
+    "https://www.kamis.or.kr/service/price/xml.do?a=1",
+    "https://www.kamis.or.kr:443/service/price/xml.do?a=1",
+]
 
 
-@pytest.mark.parametrize(
-    "target",
-    ["http://www.kamis.or.kr/x", "https://other.example/x", "https://kamis.or.kr.evil/x"],
-)
-def test_redirect_to_other_origin_or_http_is_refused(target: str) -> None:
+class _FakeResponse:
+    status = 200
+    headers = {"Content-Type": "application/json"}
+
+    def __enter__(self) -> "_FakeResponse":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def read(self, n: int) -> bytes:
+        return b"{}"
+
+
+@pytest.fixture
+def fake_opener(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Replace the real opener so no connection can happen; records opened URLs."""
+    opened: list[str] = []
+
+    class Opener:
+        def open(self, request, timeout):  # noqa: ANN001, ANN202
+            opened.append(request.full_url)
+            return _FakeResponse()
+
+    monkeypatch.setattr(kp, "_default_opener", Opener)
+    return opened
+
+
+@pytest.mark.parametrize("url", REFUSED_ORIGINS)
+def test_https_fetch_refuses_non_origin_before_network(url: str, fake_opener: list[str]) -> None:
+    with pytest.raises(kp.ProbeError) as info:
+        kp.https_fetch(url, 1.0, 10)
+
+    assert info.value.code == "INSECURE_OR_FOREIGN_URL"
+    assert str(info.value) == "INSECURE_OR_FOREIGN_URL"
+    assert fake_opener == []
+
+
+@pytest.mark.parametrize("url", ACCEPTED_ORIGINS)
+def test_https_fetch_accepts_implicit_and_explicit_443(url: str, fake_opener: list[str]) -> None:
+    result = kp.https_fetch(url, 1.0, 10)
+
+    assert result.status == 200
+    assert fake_opener == [url]
+
+
+def _redirect(target: str):  # noqa: ANN202
     import urllib.request
 
     handler = kp._SameOriginRedirectHandler()
     req = urllib.request.Request("https://www.kamis.or.kr/service/price/xml.do?a=1")
+    return handler.redirect_request(req, None, 302, "Found", {}, target)
+
+
+@pytest.mark.parametrize("target", [*REFUSED_ORIGINS, "//evil.example/x"])
+def test_redirect_to_other_origin_port_userinfo_or_malformed_is_refused(target: str) -> None:
     with pytest.raises(kp.ProbeError) as info:
-        handler.redirect_request(req, None, 302, "Found", {}, target)
+        _redirect(target)
     assert info.value.code == "REDIRECT_REFUSED"
 
 
-def test_same_origin_https_redirect_is_allowed() -> None:
-    import urllib.request
-
-    handler = kp._SameOriginRedirectHandler()
-    req = urllib.request.Request("https://www.kamis.or.kr/service/price/xml.do?a=1")
-    new = handler.redirect_request(req, None, 302, "Found", {}, "/service/price/xml.do?b=2")
+@pytest.mark.parametrize(
+    "target", ["/service/price/xml.do?b=2", "https://www.kamis.or.kr:443/service/x?b=2"]
+)
+def test_same_origin_https_redirect_is_allowed(target: str) -> None:
+    new = _redirect(target)
     assert new is not None
-    assert new.full_url.startswith("https://www.kamis.or.kr/")
+    assert kp.is_kamis_origin(new.full_url)
 
 
 # ---------------------------------------------------------------- sanitization
@@ -258,6 +317,107 @@ def test_source_status_classification(
     outcome = kp.run_probe(make_query(), CREDS, tmp_path, fetch=fetch, now=lambda: "T")
 
     assert (outcome.status, outcome.stop) == (status, stop)
+
+
+VALID_ROW = {"countyname": "청주", "marketname": "육거리", "yyyy": "2026", "regday": "11/02"}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"error_code": "000"},
+        {"error_code": "000", "item": "none"},
+        {"error_code": "000", "item": [VALID_ROW, "row", None]},
+    ],
+    ids=["missing-item", "string-item", "mixed-invalid-rows"],
+)
+def test_malformed_000_is_a_stop_not_empty_success(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    data: object,
+) -> None:
+    monkeypatch.setenv(KAMIS_CERT_KEY, FAKE_CERT_KEY)
+    monkeypatch.setenv(KAMIS_CERT_ID, FAKE_CERT_ID)
+    fetch, _ = echoing_fetcher(lambda url: echo_condition_body(url, data))
+    monkeypatch.setattr(kp, "https_fetch", fetch)
+
+    code = main([*PROBE_ARGS, "--send", "--out-dir", str(tmp_path)])
+
+    out = capsys.readouterr().out
+    assert code == EXIT_PROBE_FAILED
+    assert "outcome: MALFORMED_SOURCE_000" in out
+    assert "stop:" in out
+    (manifest_path,) = tmp_path.glob("*.manifest.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert (manifest["outcome"], manifest["source_code"]) == ("MALFORMED_SOURCE_000", "000")
+
+
+def test_valid_empty_000_list_is_observed_zero_success(tmp_path: Path) -> None:
+    fetch, _ = echoing_fetcher(
+        lambda url: echo_condition_body(url, {"error_code": "000", "item": []})
+    )
+
+    outcome = kp.run_probe(make_query(), CREDS, tmp_path, fetch=fetch, now=lambda: "T")
+
+    assert (outcome.status, outcome.stop) == ("SOURCE_000", False)
+    assert outcome.summary["row_count"] == 0
+
+
+# ---------------------------------------------------------------- evidence identity
+
+
+def _empty_success_fetch(url: str, timeout_s: float, max_bytes: int) -> kp.HttpResult:
+    return kp.HttpResult(200, "application/json", b'{"data":{"error_code":"000","item":[]}}', 0)
+
+
+def _assert_evidence_consistent(out_dir: Path) -> None:
+    """Every manifest references an existing artifact whose hash still matches."""
+    for mpath in out_dir.glob("*.manifest.json"):
+        manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        artifact = out_dir / manifest["artifact"]
+        assert artifact.name.split(".")[0] == mpath.name.split(".")[0]
+        assert hashlib.sha256(artifact.read_bytes()).hexdigest() == manifest["artifact_sha256"]
+
+
+def test_runs_in_same_second_never_overwrite_evidence(tmp_path: Path) -> None:
+    queries = [
+        make_query(),
+        make_query(start_day=date(2025, 10, 31), end_day=date(2025, 11, 29)),
+        make_query(convert_kg=True),
+        make_query(),  # repeated identical query
+    ]
+    outcomes = [
+        kp.run_probe(q, CREDS, tmp_path, fetch=_empty_success_fetch, now=lambda: "fixed")
+        for q in queries
+    ]
+
+    paths = [p for o in outcomes for p in (o.artifact, o.manifest)]
+    assert len(set(paths)) == 8
+    assert len(list(tmp_path.iterdir())) == 8
+    _assert_evidence_consistent(tmp_path)
+    first, _, kg, repeat = (json.loads(o.manifest.read_text(encoding="utf-8")) for o in outcomes)
+    assert first["request_sha256"] == repeat["request_sha256"] != kg["request_sha256"]
+    assert (first["attempt"], repeat["attempt"]) == (1, 2)
+    assert "20251031-20251129" in outcomes[1].artifact.name
+    assert "_kgY_" in outcomes[2].artifact.name
+    for p in paths:
+        for form in all_secret_forms():
+            assert form not in p.name
+
+
+def test_pre_existing_files_with_same_name_are_untouched(tmp_path: Path) -> None:
+    q = make_query()
+    base = f"fixed_{kp.request_stem(q, kp.request_digest(q))}"
+    # A lone artifact without manifest (e.g. an interrupted earlier run) must also block reuse.
+    squatter = tmp_path / f"{base}.response.sanitized.json"
+    squatter.write_bytes(b"prior evidence")
+
+    outcome = kp.run_probe(q, CREDS, tmp_path, fetch=_empty_success_fetch, now=lambda: "fixed")
+
+    assert squatter.read_bytes() == b"prior evidence"
+    assert outcome.artifact.name == f"{base}_n2.response.sanitized.json"
+    assert not (tmp_path / f"{base}.manifest.json").exists()
 
 
 def test_fixture_is_sanitized_real_shape() -> None:

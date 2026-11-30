@@ -5,8 +5,9 @@ request, only when explicitly asked to, and stores a *sanitized* copy of the res
 
 Safety rules implemented here:
 
-* HTTPS to ``www.kamis.or.kr`` only; TLS verification is never disabled; a redirect to any
-  other scheme/host is refused.
+* HTTPS to ``www.kamis.or.kr`` on port 443 only (implicit or explicit), no userinfo; TLS
+  verification is never disabled. The same origin check applies to the initial URL and to
+  every redirect destination; malformed URLs/ports are refused with a fixed code.
 * Credentials are only placed into the request URL inside :func:`send_request`. The URL,
   raw body, headers and exception messages are never printed or stored.
 * Every stored or printed text is sanitized: credential values (and their URL-encoded
@@ -15,6 +16,8 @@ Safety rules implemented here:
   are redacted regardless of content. A final
   check refuses to write if a credential substring survives.
 * Errors surface as fixed :class:`ProbeError` codes, never as exception text.
+* Output files are created exclusively and named by request identity (all non-secret
+  parameters plus their digest) and attempt number, so no run overwrites earlier evidence.
 """
 
 from __future__ import annotations
@@ -39,6 +42,7 @@ from agrihungry_ml.config import KamisCredentials
 
 KAMIS_SCHEME = "https"
 KAMIS_HOST = "www.kamis.or.kr"
+KAMIS_PORT = 443
 KAMIS_PATH = "/service/price/xml.do"
 ACTION = "periodRetailProductList"
 USER_AGENT = f"agrihungry-ml/{__version__} (KAMIS source probe)"
@@ -57,6 +61,10 @@ DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 # Project-chosen conservative bound; the official page says "max 1 year" per request.
 MAX_PERIOD_DAYS = 365
 MIN_SECRET_LEN = 6
+# Manifest schema revision. 2 adds request_sha256, attempt, the IN_PROGRESS reservation,
+# validated 000 shape and the row-kind-prefixed summary. Manifests without it predate it.
+MANIFEST_SCHEMA = 2
+MAX_ATTEMPTS_PER_NAME = 1000
 
 SOURCE_CODES: Mapping[str, str] = {
     "000": "success",
@@ -195,11 +203,31 @@ def assert_no_secret(text: str, secrets: Iterable[str]) -> None:
 # --------------------------------------------------------------------------- transport
 
 
+def is_kamis_origin(url: str) -> bool:
+    """True only for ``https://www.kamis.or.kr`` with effective port 443 and no userinfo.
+
+    Malformed URLs or ports yield ``False``, never an exception carrying URL text.
+    """
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == KAMIS_SCHEME
+        and parts.hostname == KAMIS_HOST
+        and "@" not in parts.netloc
+        and port in (None, KAMIS_PORT)
+    )
+
+
 class _SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
-        absolute = urllib.parse.urljoin(req.full_url, newurl)
-        target = urllib.parse.urlsplit(absolute)
-        if target.scheme != KAMIS_SCHEME or (target.hostname or "").lower() != KAMIS_HOST:
+        try:
+            absolute = urllib.parse.urljoin(req.full_url, newurl)
+        except ValueError:
+            raise ProbeError("REDIRECT_REFUSED") from None
+        if not is_kamis_origin(absolute):
             raise ProbeError("REDIRECT_REFUSED")
         return super().redirect_request(req, fp, code, msg, headers, absolute)
 
@@ -223,11 +251,10 @@ def _default_opener() -> urllib.request.OpenerDirector:
 
 
 def https_fetch(url: str, timeout_s: float, max_bytes: int) -> HttpResult:
-    """GET ``url`` with fixed-code errors only. ``url`` must be the KAMIS HTTPS origin."""
-    parts = urllib.parse.urlsplit(url)
-    if parts.scheme != KAMIS_SCHEME or parts.hostname != KAMIS_HOST:
+    """GET ``url`` with fixed-code errors only. ``url`` must be the KAMIS HTTPS:443 origin."""
+    if not is_kamis_origin(url):
         raise ProbeError("INSECURE_OR_FOREIGN_URL")
-    request = urllib.request.Request(  # noqa: S310 - scheme/host checked above
+    request = urllib.request.Request(  # noqa: S310 - origin checked above
         url, headers={"User-Agent": USER_AGENT, "Accept": "application/json, */*"}
     )
     started = time.monotonic()
@@ -286,7 +313,27 @@ def extract_source_code(payload: Any) -> str | None:
     return None
 
 
+def success_rows(payload: Any) -> list[Mapping[str, Any]] | None:
+    """Rows of a ``000`` response, or ``None`` when its shape is not the observed one.
+
+    Observed (2026-11-30): ``data.item`` is a list of row objects. A missing ``item``, a
+    non-list ``item`` (including a single object, never observed) or any non-object row is
+    malformed and must not be reported as successful data. An empty list is accepted as an
+    observed-zero result.
+    """
+    if not isinstance(payload, Mapping):
+        return None
+    data = payload.get("data")
+    if not isinstance(data, Mapping):
+        return None
+    items = data.get("item")
+    if not isinstance(items, list) or not all(isinstance(r, Mapping) for r in items):
+        return None
+    return list(items)
+
+
 def item_rows(payload: Any) -> list[Mapping[str, Any]]:
+    """Lenient row extraction, used only to describe non-``000`` responses."""
     if not isinstance(payload, Mapping):
         return []
     data = payload.get("data")
@@ -368,7 +415,9 @@ def summarize_rows(rows: list[Mapping[str, Any]]) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class ProbeOutcome:
-    status: str  # e.g. "SOURCE_000", "SOURCE_001", "SOURCE_900", "UNKNOWN_SHAPE", "HTTP_503"
+    # e.g. "SOURCE_000", "SOURCE_001", "SOURCE_900", "MALFORMED_SOURCE_000", "UNKNOWN_SHAPE",
+    # "HTTP_503". Only "SOURCE_000" means validated successful data.
+    status: str
     source_code: str | None
     stop: bool
     artifact: Path | None
@@ -378,6 +427,48 @@ class ProbeOutcome:
 
 def _timestamp() -> str:
     return datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%z")
+
+
+def request_digest(query: RetailQuery) -> str:
+    """SHA-256 of the canonical non-secret request parameters (stable request identity)."""
+    canonical = json.dumps(query.params(), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def request_stem(query: RetailQuery, digest: str) -> str:
+    """Readable, credential-free file stem covering every varying request parameter."""
+    p = query.params()
+    return (
+        f"{query.country_code}_{query.item_category_code}-{query.item_code}"
+        f"-{query.kind_code}_rank{query.product_rank_code}"
+        f"_{p['p_startday'].replace('-', '')}-{p['p_endday'].replace('-', '')}"
+        f"_kg{p['p_convert_kg_yn']}_{digest[:12]}"
+    )
+
+
+def _reserve_base(
+    out_dir: Path, prefix: str, manifest: dict[str, Any], secrets: Iterable[str]
+) -> str:
+    """Claim an unused base name by exclusively creating its manifest.
+
+    A name is skipped if *any* file with that base already exists, so neither a prior
+    manifest nor a prior artifact can be overwritten, even for repeated identical queries
+    within the same second.
+    """
+    existing = {p.name for p in out_dir.iterdir()}
+    for attempt in range(1, MAX_ATTEMPTS_PER_NAME + 1):
+        base = prefix if attempt == 1 else f"{prefix}_n{attempt}"
+        if any(name.startswith(f"{base}.") for name in existing):
+            continue
+        manifest["attempt"] = attempt
+        try:
+            _write_checked(out_dir / f"{base}.manifest.json", manifest, secrets, exclusive=True)
+        except ProbeError as exc:
+            if exc.code != "OUTPUT_EXISTS":
+                raise
+            continue
+        return base
+    raise ProbeError("OUTPUT_NAME_EXHAUSTED")
 
 
 def run_probe(
@@ -394,15 +485,14 @@ def run_probe(
     secrets = (credentials.cert_key, credentials.cert_id)
     variants = secret_variants(secrets)
     stamp = now()
-    base = (
-        f"{stamp}_{query.country_code}_{query.item_category_code}-{query.item_code}"
-        f"-{query.kind_code}_rank{query.product_rank_code}"
-    )
+    digest = request_digest(query)
     manifest: dict[str, Any] = {
         "tool": f"agrihungry-ml {__version__} kamis-probe",
+        "manifest_schema": MANIFEST_SCHEMA,
         "requested_at": stamp,
         "endpoint": f"{KAMIS_SCHEME}://{KAMIS_HOST}{KAMIS_PATH}",
         "params": query.params(),
+        "request_sha256": digest,
         "credential_params": {p: REDACTED for p in CREDENTIAL_PARAMS},
         "sanitized": True,
         "sanitization": (
@@ -410,15 +500,18 @@ def run_probe(
             f"{REDACTED!r} in all keys/values; values of {sorted(ECHO_CREDENTIAL_KEYS)} "
             "always redacted; otherwise content and structure unchanged"
         ),
+        "outcome": "IN_PROGRESS",
     }
     out_dir.mkdir(parents=True, exist_ok=True)
+    # Reserved before sending: a crash after the request still leaves an IN_PROGRESS record.
+    base = _reserve_base(out_dir, f"{stamp}_{request_stem(query, digest)}", manifest, secrets)
+    mpath = out_dir / f"{base}.manifest.json"
     try:
         url = build_url(query, credentials)
         result = (fetch or https_fetch)(url, timeout_s, max_bytes)
         del url
     except ProbeError as exc:
         manifest.update({"outcome": exc.code})
-        mpath = out_dir / f"{base}.manifest.json"
         _write_checked(mpath, manifest, secrets)
         return ProbeOutcome(exc.code, None, True, None, mpath, {})
 
@@ -438,18 +531,26 @@ def run_probe(
 
     if payload is None:
         artifact = out_dir / f"{base}.response.sanitized.txt"
-        _write_text_checked(artifact, text, secrets)
+        _write_text_checked(artifact, text, secrets, exclusive=True)
         status, code, stop, summary = "NON_JSON_RESPONSE", None, True, {}
     else:
         payload = sanitize(payload, variants)
         artifact = out_dir / f"{base}.response.sanitized.json"
-        _write_checked(artifact, payload, secrets)
+        _write_checked(artifact, payload, secrets, exclusive=True)
         code = extract_source_code(payload)
+        rows = item_rows(payload)
         if code is None:
             status, stop = "UNKNOWN_SHAPE", True
+        elif code == "000":
+            valid = success_rows(payload)
+            if valid is None:
+                # Never report a malformed 000 body as (empty) successful data.
+                status, stop = "MALFORMED_SOURCE_000", True
+            else:
+                status, stop, rows = "SOURCE_000", False, valid
         else:
             status, stop = f"SOURCE_{code}", code in STOP_CODES or code not in SOURCE_CODES
-        summary = summarize_rows(item_rows(payload))
+        summary = summarize_rows(rows)
         manifest["top_level_keys"] = sorted(payload) if isinstance(payload, Mapping) else None
 
     manifest.update(
@@ -462,16 +563,30 @@ def run_probe(
             "summary": summary,
         }
     )
-    mpath = out_dir / f"{base}.manifest.json"
     _write_checked(mpath, manifest, secrets)
     return ProbeOutcome(status, code, stop, artifact, mpath, summary)
 
 
-def _write_text_checked(path: Path, text: str, secrets: Iterable[str]) -> None:
+def _write_text_checked(
+    path: Path, text: str, secrets: Iterable[str], *, exclusive: bool = False
+) -> None:
+    """Write after the secret check. ``exclusive`` never touches an existing file.
+
+    Non-exclusive writes are only used to finalize this run's own reserved manifest.
+    """
     assert_no_secret(text, secrets)
-    path.write_text(text, encoding="utf-8")
+    if not exclusive:
+        path.write_text(text, encoding="utf-8")
+        return
+    try:
+        with path.open("x", encoding="utf-8") as fh:
+            fh.write(text)
+    except FileExistsError:
+        raise ProbeError("OUTPUT_EXISTS") from None
 
 
-def _write_checked(path: Path, obj: Any, secrets: Iterable[str]) -> None:
+def _write_checked(
+    path: Path, obj: Any, secrets: Iterable[str], *, exclusive: bool = False
+) -> None:
     text = json.dumps(obj, ensure_ascii=False, indent=2, default=str) + "\n"
-    _write_text_checked(path, text, secrets)
+    _write_text_checked(path, text, secrets, exclusive=exclusive)

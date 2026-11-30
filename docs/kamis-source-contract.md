@@ -8,9 +8,11 @@
 
 | 출처 | URL | 확인 내용 | 취득 시각(UTC) / SHA-256 |
 | --- | --- | --- | --- |
-| Open-API 상세 (boardno=17) | https://www.kamis.or.kr/customer/reference/openapi_list.do?action=detail&boardno=17 | 요청 URL·파라미터·출력 필드·결과 코드, 첨부 코드표 링크 | 2026-11-30 00:4x / `7843657711570827f15b93bf0a8aa0327febeaec72e763691e1a512aecd5c7ce` (HTML, 74,404 B) |
-| 첨부 「농축수산물 품목 및 등급 코드표」 | https://www.kamis.or.kr/customer/board/board_file.do?brdctsfileno=15636&brdctsno=424245&brdno=4 (위 상세 페이지의 첨부 링크와 일치) | 부류·품목·품종·등급·산물·지역/시장 코드 | 2026-11-30 00:38 / `98d00a808a758b89b95588d98e76ecae996150a6ed90d921ffa6b87c174e3b46` |
+| Open-API 상세 (boardno=17) | https://www.kamis.or.kr/customer/reference/openapi_list.do?action=detail&boardno=17 | 요청 URL·파라미터·출력 필드·결과 코드, 첨부 코드표 링크 | 2026-11-30, 정확한 시각 미기록(불확실) / `7843657711570827f15b93bf0a8aa0327febeaec72e763691e1a512aecd5c7ce` (HTML, 74,404 B) |
+| 첨부 「농축수산물 품목 및 등급 코드표」 | https://www.kamis.or.kr/customer/board/board_file.do?brdctsfileno=15636&brdctsno=424245&brdno=4 (위 상세 페이지의 첨부 링크와 일치) | 부류·품목·품종·등급·산물·지역/시장 코드 | 2026-11-30 00:38(당시 세션 기록값, 저장소에 타임스탬프 근거 없음 — 불확실) / `98d00a808a758b89b95588d98e76ecae996150a6ed90d921ffa6b87c174e3b46` |
 
+- 두 문서의 취득 시각은 저장소에 남은 타임스탬프 근거(파일·manifest)가 없어 확정할 수 없습니다. 동일성은
+  SHA-256으로만 확인합니다. 아래 4장의 가격 요청 시각은 manifest `requested_at`의 초 단위 기록입니다.
 - 첨부 응답: `Content-Type: application/octet-stream`, `Content-Disposition: attachment; filename="농축수산물 품목 및 등급 코드표.xlsx"`, 114,357 B, 파일 시그니처 Microsoft Excel 2007+ (xlsx).
   표준 라이브러리(zipfile + XML)로만 읽었습니다. 시트: `부류코드`, `품목코드`, `품종코드`,
   `코드통합(부류+품목+품종코드)`, `등급코드`, `축산물 코드`, `산물코드`, `지역 및 시장 코드`.
@@ -97,6 +99,10 @@ HTTPS로 정상 동작함을 확인했습니다(4/4). HTTP 다운그레이드·T
 총 가격 요청 4건(허용 상한 4건), 재시도 0건, 실패 0건. 응답 `Content-Type: text/plain;charset=UTF-8`
 (JSON 본문, UTF-8). 이 외에 API 엔드포인트로 보낸 요청은 없습니다.
 
+근거 구분: 요청 시각은 각 manifest `requested_at`(`+0900` 초 단위, 위 표는 UTC로 환산), HTTP·Content-Type·응답
+시간(`elapsed_s` 0.33/0.278/0.274/0.292 s를 반올림)은 manifest 기록값입니다. 행 수·날짜·단위·행 순서·`평균` 관계(4.2~4.5)는
+**저장된 sanitize 응답에서 직접 재계산해 확인한 측정값**입니다(5.1의 재분석 보고서).
+
 ### 4.1 JSON 구조 (관측)
 
 ```json
@@ -121,6 +127,9 @@ HTTPS로 정상 동작함을 확인했습니다(4/4). HTTP 다운그레이드·T
   값은 문자열 또는 `null`.
 - **001/200/900 응답 구조는 관측하지 못했습니다.** 프로브는 `data.error_code` 외에 `data`가 1원소 리스트/코드 문자열인
   경우를 미검증 대체 경로로만 해석하며, 그 외 구조는 `UNKNOWN_SHAPE`로 중단합니다.
+- **`000` 성공은 관측된 구조일 때만 인정합니다**: `data.item`이 행 객체의 리스트여야 하며, `item` 누락·리스트 아님
+  (단일 객체 포함, 미관측)·객체 아닌 행이 섞인 경우는 `MALFORMED_SOURCE_000`(중단, 종료 코드 3)으로 처리하고 빈 성공으로
+  보고하지 않습니다. 빈 리스트 `[]`는 행 0건의 `SOURCE_000`(관측된 0건)으로 남깁니다(빈 리스트 응답 자체는 미관측).
 
 ### 4.2 날짜·가격 형식
 
@@ -182,6 +191,23 @@ HTTPS로 정상 동작함을 확인했습니다(4/4). HTTP 다운그레이드·T
 추적되는 테스트 fixture `tests/fixtures/kamis_period_retail_sample.json`은 #2 응답에서 11/02·11/03 두 날짜의
 8행과 `condition`(인증 값 `<REDACTED>`)만 잘라낸 것입니다.
 
+### 5.1 측정 근거 vs 재생성 요약 (2026-11-30 재분석)
+
+- **측정 근거(원본 증거)**: 위 4개 응답 파일과 4개 manifest. 이후 수정하지 않았으며(바이트 단위 동일), 응답 SHA-256은
+  manifest의 `artifact_sha256`과 일치합니다.
+- **저장된 `manifest.summary`는 최종 요약 알고리즘과 다릅니다.** 4개 manifest 모두 요약기 최종 수정 전 리비전으로
+  작성되었습니다(같은 이유로 manifest의 `sanitization` 문구도 현재 코드와 다르며, `manifest_schema` 키가 없습니다).
+  차이는 형식뿐입니다: (1) `row_kinds` 없음, (2) `markets` 키가 `county|market`(현재는 `market:`/`aggregate:` 접두),
+  (3) `kindnames`/`itemnames`에 집계 행의 `"None"` 포함(현재는 시장 행만). 키를 대응시키면 그룹별 행 수·고유 날짜·첫/마지막
+  날짜는 4건 모두 같습니다. 가격 값의 변경을 뜻하지 않습니다.
+- **재생성 요약 근거**: 현재 코드의 `summarize_rows()`로 저장 응답에서 다시 계산한 요약과, 이 문서 4.2~4.5의 수치(행 수
+  60/80/60/80, 행 종류, 날짜 20일 = 기간 내 평일 전부, 11/02~11/27, 단위 `가을(1포기)`/`후지(10개)`, 응답 순서, `평균` =
+  시장 행 산술평균 차이 0, 홀수 합계 날짜 0)는 git 무시 파생 보고서
+  `reports/kamis_probe_reanalysis_20261130.md`/`.json`에 기록했습니다(원본·manifest SHA-256, 생성 commit, 요약 전후 비교 포함).
+  재분석은 네트워크 요청 0건, 인증/env 파일 읽기 0건입니다. 인증 값 원형 문자열 잔존 검사는 재분석에서 다시 하지 않았고
+  (env 미사용), 에코 키 `p_key`/`p_id`가 `<REDACTED>`임만 확인했습니다.
+- 이후 manifest(스키마 2)는 `manifest_schema`, `request_sha256`, `attempt`를 기록합니다.
+
 ## 6. 프로브 명령
 
 ```powershell
@@ -192,10 +218,17 @@ uv run agrihungry-ml kamis-probe ... --send [--env-file PATH] [--out-dir DIR]
 ```
 
 - 코드는 모두 명시 필수(기본값 없음). 실행당 최대 1건, 재시도 없음.
-- 종료 코드: 0 = 결과 `000`, 4 = `001`, 3 = 그 외(`200`/`900`/알 수 없는 코드/구조, HTTP·TLS·네트워크 오류,
-  비 JSON), 1 = 인증 변수 없음, 2 = 사용법 오류. `200`/`900`/알 수 없는 결과는 "stop" 안내를 출력합니다.
-- 오류는 고정 코드(`TIMEOUT`, `TLS_ERROR`, `HTTP_503`, `REDIRECT_REFUSED` …)로만 출력하며 예외 메시지·URL을 출력하지 않습니다.
-- HTTPS + `www.kamis.or.kr` 이외 URL, 다른 출처/HTTP로의 리디렉션은 거부합니다. 타임아웃 30초, 응답 최대 5 MiB.
+- 종료 코드: 0 = 관측 구조의 `000`, 4 = `001`, 3 = 그 외(`200`/`900`/알 수 없는 코드/구조, `MALFORMED_SOURCE_000`,
+  HTTP·TLS·네트워크 오류, 비 JSON), 1 = 인증 변수 없음, 2 = 사용법 오류. `200`/`900`/알 수 없는 결과·잘못된 `000`은
+  "stop" 안내를 출력합니다.
+- 오류는 고정 코드(`TIMEOUT`, `TLS_ERROR`, `HTTP_503`, `REDIRECT_REFUSED`, `OUTPUT_EXISTS` …)로만 출력하며 예외 메시지·URL을 출력하지 않습니다.
+- 출처 검사(최초 URL과 모든 리디렉션 대상 공통): `https` + `www.kamis.or.kr` + 실효 포트 443(생략 또는 `:443`)만 허용.
+  다른 호스트·HTTP 다운그레이드·다른 포트(예 `:8443`)·userinfo(`user@`)·잘못된 URL/포트는 요청 전에 고정 코드로 거부합니다.
+  타임아웃 30초, 응답 최대 5 MiB.
+- 산출물 이름: `{시각}_{지역}_{부류}-{품목}-{품종}_rank{등급}_{시작}-{끝}_kg{Y|N}_{요청 digest 12자}[_n{시도}]`.
+  digest는 비밀이 아닌 전체 요청 파라미터의 SHA-256(`request_sha256`)입니다. 전송 전에 manifest를 배타적으로 생성(`IN_PROGRESS`)해
+  이름을 선점하고, 같은 base의 파일이 하나라도 있으면 다음 시도 번호를 씁니다. 응답 파일도 배타적으로 생성하므로 같은 초의
+  동일/상이 요청이 기존 응답·manifest를 덮어쓰지 않습니다. 기존 4개 산출물 이름은 그대로 둡니다.
 
 ## 7. 이후 수집기 구현 요구사항 (이번 범위 아님)
 

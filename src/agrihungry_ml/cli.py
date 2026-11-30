@@ -56,8 +56,9 @@ def _build_parser() -> argparse.ArgumentParser:
             "docs/kamis-source-contract.md). Without --send nothing is sent: only the "
             "non-secret request plan is printed. With --send exactly one HTTPS request is "
             "made and a sanitized response plus manifest are written to --out-dir. "
-            "Exit status: 0 source 000, 4 source 001 (no data), 3 any other outcome "
-            "(including 200/900, HTTP/TLS/network errors, unknown shape), 1 missing "
+            "Exit status: 0 source 000 with the expected row shape, 4 source 001 (no data), "
+            "3 any other outcome (including 200/900, a malformed 000 body, HTTP/TLS/network "
+            "errors, unknown shape), 1 missing "
             "credentials, 2 usage error."
         ),
     )
@@ -147,9 +148,10 @@ def _kamis_probe(args: argparse.Namespace) -> int:
             print(f"  non-date rows: {len(s['non_date_rows'])}")
     if outcome.stop:
         print("stop: do not send further requests until this outcome is investigated.")
-    if outcome.source_code == "000":
+    # Decide on the validated status, not the raw code: a malformed 000 body is a failure.
+    if outcome.status == "SOURCE_000":
         return EXIT_READY
-    if outcome.source_code == "001":
+    if outcome.status == "SOURCE_001":
         return EXIT_NO_DATA
     return EXIT_PROBE_FAILED
 
