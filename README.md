@@ -116,6 +116,17 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 - 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
   파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
 
+### 로컬 MySQL 설정 점검 (연결하지 않음)
+
+```powershell
+uv run agrihungry-ml check-db-config                       # .env.local 또는 환경변수의 ML_DB_*
+```
+
+- 각자 **자기 PC의** MySQL(BE 저장소 `compose.yaml`)을 가리키는 설정만 검증합니다. 소켓을 열지 않고, DDL·마이그레이션을
+  실행하지 않으며, 비밀번호·사용자 이름은 출력하지 않습니다. loopback이 아닌 호스트는 종료 3으로 거부합니다.
+- 종료 코드: 0 준비됨, 1 변수 누락, 2 사용법·env 파일·잘못된 값, 3 loopback 아닌 호스트.
+- 계획·선행 조건·남은 결정: [docs/local-db-integration.md](docs/local-db-integration.md).
+
 ## 품질 점검 (CI와 동일)
 
 ```powershell

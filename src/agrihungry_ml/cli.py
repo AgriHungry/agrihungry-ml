@@ -16,6 +16,7 @@ EXIT_MISSING = 1
 EXIT_USAGE = 2
 EXIT_PROBE_FAILED = 3
 EXIT_NO_DATA = 4
+EXIT_UNSUPPORTED_TARGET = 3  # check-db-config: non-loopback host
 
 DEFAULT_PROBE_DIR = Path("data/raw/kamis_probe")
 
@@ -46,6 +47,24 @@ def _build_parser() -> argparse.ArgumentParser:
             f"Path to a dotenv file (default: {DEFAULT_ENV_FILE} in the current directory). "
             "Process environment variables take precedence over the file."
         ),
+    )
+    db_check = subparsers.add_parser(
+        "check-db-config",
+        help="Validate local MySQL settings for the ML writer (no connection attempted).",
+        description=(
+            "Read ML_DB_HOST/ML_DB_PORT/ML_DB_NAME (defaults 127.0.0.1/3306/agrihungry, "
+            "matching the BE compose.yaml) and ML_DB_USERNAME/ML_DB_PASSWORD from the process "
+            "environment or the env file. Only variable names are printed for credentials. "
+            "No socket is opened and no DDL/migration is run. Only a loopback host (this "
+            "machine) is accepted at the local development stage. Exit status: 0 ready, "
+            "1 missing variables, 2 usage/env-file/invalid value, 3 non-loopback host."
+        ),
+    )
+    db_check.add_argument(
+        "--env-file",
+        type=Path,
+        default=None,
+        help=f"Path to a dotenv file (default: {DEFAULT_ENV_FILE} in the current directory).",
     )
     probe = subparsers.add_parser(
         "kamis-probe",
@@ -179,11 +198,55 @@ def _check_config(env_file: Path | None) -> int:
     return EXIT_MISSING
 
 
+def _check_db_config(env_file: Path | None) -> int:
+    from agrihungry_ml.db_config import DbConfigError, load_db_config
+
+    try:
+        status = load_db_config(env_file)
+    except EnvFileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    file_note = "found" if status.env_file_found else "not found (using process environment only)"
+    print(f"env file: {status.env_file} [{file_note}]")
+    for name in status.present:
+        print(f"  {name}: set")
+    for name in status.defaulted:
+        print(f"  {name}: default")
+    for name in status.missing:
+        print(f"  {name}: missing")
+    print(
+        "note: settings check only; no database connection was attempted, no DDL or "
+        "migration is run by this tool (schema is owned by BE Flyway)."
+    )
+    if not status.ready:
+        print("status: missing " + ", ".join(status.missing))
+        return EXIT_MISSING
+    try:
+        target = status.target()
+    except DbConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    if not target.loopback:
+        # The host value is not echoed: only local (this machine) targets are in scope now.
+        print(
+            "status: unsupported target: ML_DB_HOST is not a loopback address. "
+            "Local development uses the MySQL on this machine only.",
+            file=sys.stderr,
+        )
+        return EXIT_UNSUPPORTED_TARGET
+    print(f"target: {target.host}:{target.port}/{target.database} (loopback: this machine only)")
+    print("status: ready")
+    return EXIT_READY
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if args.command == "check-config":
         return _check_config(args.env_file)
+    if args.command == "check-db-config":
+        return _check_db_config(args.env_file)
     if args.command == "kamis-probe":
         return _kamis_probe(args)
     if args.command == "kamis-collect":
