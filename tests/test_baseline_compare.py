@@ -536,7 +536,7 @@ def test_wape_formula_and_rounding() -> None:
     # |110-100| + |90-200| = 120 ; 100 + 200 = 300 -> 0.4
     assert bt.wape([(110.0, 100.0), (90.0, 200.0)]) == {
         "n": 2,
-        "sum_abs_actual_krw": 300,
+        "sum_abs_actual_krw": 300.0,
         "ratio": 0.4,
         "null_reason": None,
     }
@@ -558,7 +558,7 @@ def test_wape_empty_and_zero_denominator_are_null_with_reason() -> None:
     zero = bt.wape([(3.0, 0.0), (0.0, 0.0)])
     assert zero == {
         "n": 2,
-        "sum_abs_actual_krw": 0,
+        "sum_abs_actual_krw": 0.0,
         "ratio": None,
         "null_reason": "ZERO_DENOMINATOR",
     }
@@ -685,3 +685,95 @@ def test_cli_prints_wape_definition_and_null_cells(
     out = capsys.readouterr().out
     assert "WAPE_V1 = sum(abs(predicted - actual)) / sum(abs(actual))" in out
     assert "common-cohort WAPE null in" in out and "EMPTY_SAMPLE=" in out
+
+
+# --- WAPE denominator precision (independent review fix) --------------------------------
+
+
+def test_wape_fractional_denominator_is_reported_exactly() -> None:
+    # region medians can end in .5 KRW: the reported denominator must be the one divided by
+    w = bt.wape([(2.0, 1.5)])
+    assert w == {"n": 1, "sum_abs_actual_krw": 1.5, "ratio": 0.3333, "null_reason": None}
+    assert type(w["sum_abs_actual_krw"]) is float
+    # reproducible from the report alone (before the 4-decimal rounding of the ratio)
+    assert w["ratio"] == round(abs(2.0 - 1.5) / w["sum_abs_actual_krw"], bt.WAPE_DECIMALS)
+    # several half-KRW actuals: exact sum, not rounded (banker's rounding would give 1002)
+    w2 = bt.wape([(1000.0, 1000.5), (1.0, 1.5), (0.0, 0.5)])
+    assert w2["sum_abs_actual_krw"] == 1002.5
+
+
+def test_wape_tiny_positive_denominator_never_shown_as_zero() -> None:
+    w = bt.wape([(1.0, 0.0), (0.0, 1e-9)])
+    assert w["null_reason"] is None
+    assert w["sum_abs_actual_krw"] == 1e-9 and w["sum_abs_actual_krw"] > 0
+    assert w["ratio"] == round(1.000000001 / 1e-9, bt.WAPE_DECIMALS)
+    # the JSON text keeps it lossless (shortest round-trip repr), not "0"
+    text = bt.dump_json({"w": w})
+    assert '"sum_abs_actual_krw": 1e-09' in text
+    assert json.loads(text)["w"]["sum_abs_actual_krw"] == 1e-9
+    # smallest positive float still distinct from an exact zero
+    assert bt.wape([(0.0, 5e-324)])["sum_abs_actual_krw"] == 5e-324
+
+
+def test_wape_exact_zero_and_empty_stay_distinct() -> None:
+    zero = bt.wape([(3.0, 0.0), (0.0, -0.0)])
+    assert zero["null_reason"] == "ZERO_DENOMINATOR" and zero["ratio"] is None
+    assert zero["sum_abs_actual_krw"] == 0.0 and type(zero["sum_abs_actual_krw"]) is float
+    assert zero["n"] == 2
+    empty = bt.wape([])
+    assert empty["null_reason"] == "EMPTY_SAMPLE" and empty["n"] == 0
+    assert empty["sum_abs_actual_krw"] is None
+    assert json.loads(bt.dump_json([zero, empty])) == [zero, empty]
+    assert bt._fmt_wape(zero) == "— ZERO_DENOMINATOR (n=2)"
+    assert bt._fmt_wape(empty) == "— EMPTY_SAMPLE (n=0)"
+
+
+def _half_krw_rows() -> list[dict[str, str]]:
+    # like _synthetic_rows, but market B is 21 KRW above A -> every region median ends in .5
+    rows = []
+    start = date(2023, 1, 2)
+    for i in range(730):
+        d = start + timedelta(days=i)
+        if d.weekday() >= 5:
+            continue
+        for country, offset in (("3311", 0), ("3511", 50)):
+            if country == "3511" and d == date(2024, 8, 1):
+                continue  # one missing region-day -> odd sample sizes -> sums ending in .5
+            price = 1000 + offset + (i * 13) % 200
+            rows.append(row(d.isoformat(), price, country=country))
+            rows.append(row(d.isoformat(), price + 21, country=country, market="B", code="2"))
+    return rows
+
+
+def test_backtest_half_krw_medians_keep_exact_wape_denominator() -> None:
+    series = aggregate(_half_krw_rows())
+    assert all(a.price.denominator == 2 for v in series.values() for a in v)
+    result = bt.run_backtest(
+        series, train_end=date(2024, 6, 30), test_end=date(2024, 12, 31), horizons=(1, 7), lag=1
+    )
+    result = json.loads(bt.dump_json(result))  # check the values as written to disk
+    fractional = 0
+    for group, by_h in result["results"].items():
+        for h, cell in by_h.items():
+            tasks = bt.make_tasks(
+                series, (int(h),), 1, date(2024, 7, 1), date(2024, 12, 31), date(2024, 7, 1)
+            )
+            tasks = [t for t in tasks if bt.item_group(t.key) == group]
+            p = Persistence()
+            pairs = [
+                (p.predict(SeriesHistory(series[t.key]).until(t.cutoff), t.target), t.actual)
+                for t in tasks
+            ]
+            pairs = [(a, b) for a, b in pairs if a is not None]
+            own = cell["models"]["persistence"]["wape_own"]
+            denom = math.fsum(abs(b) for _, b in pairs)
+            assert own["sum_abs_actual_krw"] == denom
+            num = math.fsum(abs(a - b) for a, b in pairs)
+            assert own["ratio"] == round(num / own["sum_abs_actual_krw"], bt.WAPE_DECIMALS)
+            for entry in cell["common"]["models"].values():
+                wc = entry["wape_common"]
+                assert isinstance(wc["sum_abs_actual_krw"], float)
+                if wc["sum_abs_actual_krw"] != round(wc["sum_abs_actual_krw"]):
+                    fractional += 1
+    # the old rounding would have hidden these .5 KRW denominators
+    assert fractional > 0
