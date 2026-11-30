@@ -139,6 +139,33 @@ def add_parsers(subparsers: Any) -> None:
     report.add_argument("--run-dir", required=True, type=Path, help="Existing run directory.")
     _add_output_dirs(report)
 
+    freeze = subparsers.add_parser(
+        "kamis-freeze-market",
+        help="Freeze a MARKET-only experimental snapshot of a completed run (offline).",
+        description=(
+            "Validate a completed run (raw artifact SHA-256, run/catalog/checkpoint identity) "
+            "and its derived rows/observations CSV, then write market_rows.csv (in-range "
+            "MARKET rows incl. null prices), market_observations.csv (valid MARKET "
+            "observations) and manifest.json into --out. 평균/평년/out-of-range rows are "
+            "excluded. No network, no credentials. Re-running on the same inputs and code "
+            "changes nothing; any other difference is refused. Exit status: 0 created or "
+            "unchanged, 3 invalid input or snapshot conflict, 2 usage error."
+        ),
+    )
+    freeze.add_argument("--run-dir", required=True, type=Path, help="Completed run directory.")
+    freeze.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=None,
+        help=f"Derived CSV dir of the run (default: {DEFAULT_PROCESSED_ROOT}/<run-id>).",
+    )
+    freeze.add_argument(
+        "--out",
+        required=True,
+        type=Path,
+        help="Snapshot dir; its name is the snapshot id, e.g. data/processed/frozen/<id>.",
+    )
+
 
 def _output_dirs(args: argparse.Namespace) -> tuple[Path, Path]:
     run_id = args.run_dir.name
@@ -286,6 +313,22 @@ def _write_outputs(run: Any, args: argparse.Namespace, *, record: bool) -> int:
         return EXIT_FAILED
     print(f"processed: {processed}")
     print(f"reports: {reports}")
+    for name, digest in checksums.items():
+        print(f"  {name} sha256={digest}")
+    return EXIT_READY
+
+
+def run_freeze(args: argparse.Namespace) -> int:
+    from agrihungry_ml.collection import kamis_probe as kp
+    from agrihungry_ml.preprocessing import kamis_freeze as kf
+
+    processed = args.processed_dir or DEFAULT_PROCESSED_ROOT / args.run_dir.name
+    try:
+        status, checksums = kf.freeze(args.run_dir, processed, args.out)
+    except kp.ProbeError as exc:
+        print(f"freeze: {exc.code}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"snapshot: {args.out} ({status})")
     for name, digest in checksums.items():
         print(f"  {name} sha256={digest}")
     return EXIT_READY
