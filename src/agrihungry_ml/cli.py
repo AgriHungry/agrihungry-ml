@@ -190,5 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return collect_cli.run_collect(args)
     if args.command == "kamis-report":
         return collect_cli.run_report(args)
+    if args.command == "kamis-freeze-market":
+        return collect_cli.run_freeze(args)
     parser.print_help(sys.stderr)
     return EXIT_USAGE

@@ -3,15 +3,18 @@
 AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입니다.
 
 > **현재 범위 (SCRUM-39 진행 중)**
-> - 단건 소스 프로브(`kamis-probe`), 재개 가능한 직렬 표본 수집기(`kamis-collect`)와 오프라인
->   정규화·품질 리포트(`kamis-report`)가 있습니다. 둘 다 `--send` 없이는 요청을 보내지 않습니다.
-> - **확장 실수집(4년 × 5지역 × 4품목)은 아직 실행하지 않았습니다.** 4년 커버리지나 SCRUM-39 완료를
->   의미하지 않습니다. 실측 데이터는 2026-11-30 프로브 4건(춘천·청주 × 배추·사과, 최근 30일)뿐입니다.
+> - 단건 소스 프로브(`kamis-probe`), 재개 가능한 직렬 표본 수집기(`kamis-collect`), 오프라인
+>   정규화·품질 리포트(`kamis-report`)와 MARKET 전용 고정 표본 내보내기(`kamis-freeze-market`)가 있습니다.
+>   프로브·수집기는 `--send` 없이는 요청을 보내지 않습니다.
+> - 2026-11-30 표본 수집 run 1개(5지역 × 4품목 × 2022-11-30~2026-11-29, 120건 모두 `000`)를 로컬에서 실행했습니다.
+>   **4년 요청 구간을 받았다는 뜻이지 4년 밀집 이력이 아닙니다**(계절 품종). 결과와 고정 표본:
+>   [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md). 데이터 파일은 git 무시이며 저장소에 없습니다.
 > - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 최종 지원 품목/`itemId`가 아닙니다.
 > - 모델·ML 전처리·DB 구현은 없습니다. 모델 학습은 이후 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
 
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
+SCRUM-39 수집 결과·고정 표본: [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md)
 KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](docs/kamis-source-contract.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
@@ -101,6 +104,18 @@ uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-2
   더 길면 연기(종료 5)합니다. 긴 블로킹 대기에 의존하지 말고 연기 후 그 시각 이후에 다시 실행하세요.
 - 세부 규칙: [docs/collection-plan.md](docs/collection-plan.md) 9장.
 
+### MARKET 전용 고정 실험 표본 (오프라인)
+
+```powershell
+uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_20221130_20261129 `
+  --out data/processed/frozen/scrum39_20261130_market_v1
+```
+
+- 완료된 run과 그 `rows/observations/quarantine.csv`·`sample_metadata.json`을 해시로 검증한 뒤 `market_rows.csv`(요청 구간 안
+  MARKET 행, null 가격 포함), `market_observations.csv`(유효 MARKET 관측), `manifest.json`을 씁니다. `평균`·`평년`·구간 밖 행은 제외.
+- 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
+  파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
+
 ## 품질 점검 (CI와 동일)
 
 ```powershell
@@ -119,9 +134,9 @@ CI 정의: `.github/workflows/ci.yml` (위 명령 + CLI 스모크 테스트).
 src/agrihungry_ml/
   config.py          # .env.local / 환경변수 로딩 (값은 출력하지 않음)
   cli.py             # agrihungry-ml 명령
-  collect_cli.py     # kamis-collect / kamis-report 명령
+  collect_cli.py     # kamis-collect / kamis-report / kamis-freeze-market 명령
   collection/        # KAMIS 프로브(전송·sanitize), 표본 카탈로그·계획, 재개형 수집기
-  preprocessing/     # KAMIS 정규화·품질 리포트 (ML 전처리 미구현)
+  preprocessing/     # KAMIS 정규화·품질 리포트, MARKET 고정 표본 (ML 전처리 미구현)
 config/              # 비밀 아닌 KAMIS 표본 카탈로그 (공식 코드표 근거, 잠정)
   models/            # 예측 모델 (미구현, SCRUM-43)
 tests/               # pytest
