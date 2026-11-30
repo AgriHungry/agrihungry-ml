@@ -483,4 +483,4 @@ def render_markdown(result: dict[str, Any]) -> str:
                     + f" / {_fmt(cell['common_changed_markets'])} |"
                 )
             lines.append("")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines).rstrip("\n") + "\n"

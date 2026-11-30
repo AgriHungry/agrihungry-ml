@@ -399,3 +399,13 @@ def test_cli_refuses_output_inside_snapshot_and_bad_args(tmp_path: Path) -> None
     assert main(["baseline-compare", "--snapshot-dir", str(snap), "--horizons", "0"]) == 2
     assert main(["baseline-compare", "--snapshot-dir", str(tmp_path / "absent")]) == 3
     assert _tree_hashes(snap) == before
+
+
+def test_markdown_has_single_trailing_newline(tmp_path: Path) -> None:
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows())
+    result = bt.run_experiment(
+        snap, train_end=date(2024, 6, 30), test_end=date(2024, 12, 31), horizons=(1,), lags=(1,)
+    )
+    text = bt.render_markdown(result)
+    assert text.endswith("|\n")
+    assert not text.endswith("\n\n")
