@@ -15,7 +15,7 @@ AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입�
 
 | 도구 | 버전 |
 | --- | --- |
-| Python | 3.12 이상 (`.python-version`: 3.12, 확인 환경 3.12.2) |
+| Python | 3.13 이상 (`.python-version`: 3.13, 로컬 확인 3.13.0, CI는 setup-uv로 3.13 고정) |
 | uv | 0.8.22에서 확인 |
 
 ## 설치 (PowerShell)
@@ -26,6 +26,7 @@ uv --version
 uv sync --locked
 ```
 
+uv는 `.python-version`(3.13)에 맞는 인터프리터로 `.venv`를 만듭니다. 3.13이 없으면 `uv python install 3.13`으로 설치합니다.
 `uv sync --locked`는 `uv.lock`과 일치하는 `.venv`를 만듭니다. 의존성을 바꿀 때는 `uv add <패키지>` 후 `uv.lock`을 함께 커밋합니다.
 
 ## 인증 정보 입력
