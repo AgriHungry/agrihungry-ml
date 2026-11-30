@@ -4,11 +4,13 @@ AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입�
 
 > **현재 범위 (SCRUM-39 준비 단계)**
 > 이 저장소는 프로젝트 기반(패키지 구조, 설정 로딩, 검증 도구)과 **수집 계획 문서**만 포함합니다.
-> - KAMIS 수집기(collector)는 **아직 구현되지 않았습니다.** 실제 KAMIS API 요청은 하지 않습니다.
+> - KAMIS 수집기(collector)는 **아직 구현되지 않았습니다.** 단건 소스 프로브(`kamis-probe`)만 있으며,
+>   `--send`를 명시해야만 요청 1건을 보냅니다.
 > - 모델·전처리 구현은 없습니다. 모델 학습은 이후 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
 
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
+KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](docs/kamis-source-contract.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
 ## 요구 사항
@@ -60,6 +62,17 @@ python -m agrihungry_ml --help                             # .venv 활성화 시
 | 1 | 누락된 변수 있음 (변수 **이름**만 출력) |
 | 2 | 사용법 오류 또는 지정한 env 파일 없음 |
 
+### KAMIS 소스 프로브
+
+```powershell
+# 계획만 출력 (기본, 네트워크 요청 없음)
+uv run agrihungry-ml kamis-probe --country 3311 --category 200 --item 211 --kind 03 --rank 04 --start 2026-10-31 --end 2026-11-29
+# 요청 1건 전송, sanitize된 응답·manifest를 data/raw/kamis_probe/에 저장
+uv run agrihungry-ml kamis-probe ... --send
+```
+
+코드는 공식 코드표에서 확인한 값만 사용하십시오. 종료 코드·안전 규칙은 [docs/kamis-source-contract.md](docs/kamis-source-contract.md) 6장.
+
 ## 품질 점검 (CI와 동일)
 
 ```powershell
@@ -78,7 +91,7 @@ CI 정의: `.github/workflows/ci.yml` (위 명령 + CLI 스모크 테스트).
 src/agrihungry_ml/
   config.py          # .env.local / 환경변수 로딩 (값은 출력하지 않음)
   cli.py             # agrihungry-ml 명령
-  collection/        # KAMIS 수집 (미구현)
+  collection/        # KAMIS 단건 소스 프로브 (수집기 미구현)
   preprocessing/     # 정규화·품질·ML 전처리 (미구현)
   models/            # 예측 모델 (미구현, SCRUM-43)
 tests/               # pytest
