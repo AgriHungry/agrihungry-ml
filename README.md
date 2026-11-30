@@ -17,6 +17,7 @@ AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입�
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
 SCRUM-39 수집 결과·고정 표본: [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md)
 KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](docs/kamis-source-contract.md)
+가격 데이터 계약 — Notion 결정 상태와 저장소 대조: [docs/price-data-contract.md](docs/price-data-contract.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
 ## 요구 사항
