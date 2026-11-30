@@ -129,6 +129,8 @@ uv run agrihungry-ml baseline-compare --snapshot-dir data/processed/frozen/scrum
   persistence·28일 관측 평균/중앙값·52주 계절 naive·학습 구간 적합 평균회귀를 비교합니다.
 - 로컬 파일만 읽습니다(네트워크·인증·DB 없음). 표본은 읽기 전용이며 실행 전후 manifest 체크섬을 검증합니다(불일치 종료 3).
   결과는 `reports/baseline_comparison/<snapshot-id>/`(git 무시)에 결정적으로 씁니다.
+- 지표: 품목·단위별 MAE(원)와 `WAPE_V1` = sum(|예측−실측|)/sum(|실측|)(비율, 소수 4자리; Markdown은 %). 공통 cohort(`wape_common`)와
+  모델 자체 coverage(`wape_own`)를 n과 함께 따로 보고하며, 빈 표본·0 분모는 `null`과 이유(`EMPTY_SAMPLE`/`ZERO_DENOMINATOR`)로 남깁니다.
 - 설계·결과·한계: [docs/scrum68-baseline-comparison.md](docs/scrum68-baseline-comparison.md). 최종 모델 선택이 아닙니다.
 
 ### 로컬 MySQL 설정 점검 (기본: 연결하지 않음) / 읽기 전용 연결 점검 (`--connect`)
