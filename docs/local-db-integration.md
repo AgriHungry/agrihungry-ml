@@ -1,7 +1,9 @@
 # 로컬 단일 MySQL 연동 준비 (SCRUM-66 / SCRUM-40 초안 기준)
 
-> 상태: **준비 단계.** 이 저장소는 아직 DB에 연결하지 않습니다. 테이블·컬럼·계정 권한은 SCRUM-66 초안(개정 3)의
-> **잠정안**이며 BE 담당과의 공동 검토 전에는 구현 기준이 아닙니다. 클라우드 자원은 만들지 않았습니다.
+> 상태: **준비 단계.** 기본 점검은 DB에 연결하지 않습니다. 명시적으로 `--connect`를 줄 때만 자기 PC MySQL에 읽기 전용
+> 연결 점검(`SELECT VERSION()` 하나)을 합니다. 테이블을 만들거나 읽지 않으며 데이터를 적재하지 않습니다. 테이블·컬럼·계정
+> 권한은 SCRUM-66 초안(개정 3)의 **잠정안**이며 BE 담당과의 공동 검토 전에는 구현 기준이 아닙니다. 클라우드 자원은 만들지
+> 않았습니다.
 
 ## 1. 정해진 방향 (사용자 선택, Notion 15·21 반영)
 
@@ -19,11 +21,12 @@
 | 원천 보존(L0) | `kamis_probe`/`kamis_collector`: 시도마다 인증값 치환 응답 + manifest를 배타 생성(`open("x")`)으로 `data/raw/...`에 기록, 그 뒤에 `kamis-report`/`kamis-freeze-market`이 오프라인으로 L1 CSV·고정 표본을 재생성 | 이미 충족. 이 변경에서 손대지 않음 |
 | 로컬 MySQL | BE 저장소 `compose.yaml`(`origin/dev` 470066d): MySQL 8.4, DB `agrihungry`, 호스트 포트 `${MYSQL_PORT:-3306}`, `+09:00`, utf8mb4 | BE 소유. 이 변경에서 손대지 않음 |
 | Flyway | BE `src/main/resources/db/migration`: 회원·소셜·가입 동의 3개. 커뮤니티 스키마는 PR #6(열림) | **가격·수집·예측 테이블 없음** |
-| ML DB 설정 | 이 변경의 `check-db-config`(`src/agrihungry_ml/db_config.py`) | 설정 검증만. 연결·드라이버·DDL 없음 |
+| ML DB 설정 | `check-db-config`(`src/agrihungry_ml/db_config.py`, PR #5) | 오프라인 설정 검증. 연결·드라이버·DDL 없음 |
+| ML 연결 점검 | `check-db-config --connect`(`src/agrihungry_ml/db_connect.py`, 이 변경) | 명시적 선택 시에만 loopback 1회 연결 + `SELECT VERSION()`. 쓰기·DDL·테이블 조회 없음 |
 
-## 3. 이 변경이 하는 것 / 하지 않는 것
+## 3. 설정 점검(PR #5)과 연결 점검(이 변경)이 하는 것 / 하지 않는 것
 
-하는 것:
+하는 것 — 설정 점검(기본):
 - `ML_DB_HOST`(기본 `127.0.0.1`), `ML_DB_PORT`(`3306`), `ML_DB_NAME`(`agrihungry`), `ML_DB_USERNAME`, `ML_DB_PASSWORD`를
   환경변수 또는 `.env.local`에서 읽고 **오프라인으로** 형식만 검증합니다. 기본값은 BE `compose.yaml`과 같습니다. 이 점검은
   DB 연결이 아니므로 "준비됨"(종료 0)은 서버가 실행 중이거나 계정·비밀번호가 맞다는 뜻이 아닙니다.
@@ -34,9 +37,36 @@
   따라서 원격·공유 인스턴스로 옮기는 것은 환경변수만 바꿔서는 되지 않으며, 그 통합 단계에서 이 loopback 가드를
   코드로 변경해야 합니다(원격 지원은 현재 없음).
 
+하는 것 — 연결 점검(`--connect`, 명시적 선택):
+- 위 설정 검증과 loopback 가드를 **먼저** 통과한 대상에만 TCP 연결을 1회 엽니다. 드라이버는 이때만 불러옵니다.
+- 드라이버: **PyMySQL**(순수 Python, `pymysql[rsa]` — MySQL 8.4 기본 인증 `caching_sha2_password`를 TLS 없이 처음 인증할 때
+  필요한 `cryptography` 포함). 이 선택은 B4의 구현 중 기술 결정입니다.
+- 실행 문장: 드라이버의 세션 설정 `SET NAMES utf8mb4`와 **`SELECT VERSION()` 하나**뿐. `autocommit=None`으로 두어
+  `SET AUTOCOMMIT`도 보내지 않고, `LOCAL INFILE`은 끕니다. 그 뒤 성공·실패와 관계없이 연결을 닫습니다.
+- 제한 시간: 연결·읽기·쓰기 각 단계를 `--timeout`초(1~30, 기본 5)로 제한합니다. 전체 시간은 단계 수만큼 늘 수 있지만
+  어떤 단계도 무한히 기다리지 않습니다.
+- 출력: 대상 `host:port/db`, 결과 코드, 소요 ms, 서버 버전 문자열(형식 검사 후)만. 실패는 고정 코드로만 보고하며
+  드라이버 메시지(사용자 이름·호스트가 들어갈 수 있음)는 출력·기록하지 않습니다.
+
+  | 코드 | 뜻 |
+  | --- | --- |
+  | `DB_CONNECTED` | 인증 성공 + `SELECT VERSION()` 성공 (종료 0) |
+  | `DB_AUTH_FAILED` | 사용자 이름·비밀번호 오류 또는 그 DB 접근 권한 없음(1044/1045/1698). 권한이 제한된 계정에는 **없는 DB도 1044로 보고**되므로 이 코드와 구별되지 않습니다 |
+  | `DB_UNKNOWN_DATABASE` | 서버가 1049를 돌려준 경우(전역 권한이 있는 계정 등) |
+  | `DB_CONNECT_FAILED` | 포트에 아무것도 없음(연결 거부) |
+  | `DB_TIMEOUT` | 연결·핸드셰이크·응답이 제한 시간 초과 |
+  | `DB_CONNECTION_LOST` | 상대가 연결을 끊음(MySQL이 아닌 서비스일 수 있음) |
+  | `DB_AUTH_PLUGIN_ERROR`, `DB_ERROR_<번호>`, `DB_UNEXPECTED_<예외형>`, `DB_UNEXPECTED_VERSION_RESULT`, `DB_DRIVER_UNAVAILABLE` | 그 밖의 경우 (종료 5) |
+
+- TLS: PyMySQL 기본값("preferred")대로 서버가 제공하면 TLS를 쓰되 **인증서는 검증하지 않습니다.** 대상이 자기 PC loopback이라
+  허용하는 것이며, 원격 대상에는 맞지 않습니다(원격은 계속 거부).
+
 하지 않는 것:
-- DB 연결, 드라이버 의존성 추가, 테이블 이름 사용, DDL·마이그레이션 실행, 기존 DB 변경, 계정 생성.
-- 원격·공유 인스턴스 지원. 현재는 거부하며, 배포 단계에서 별도 결정 후 loopback 가드를 코드로 바꿔야 합니다.
+- 기본 실행에서의 DB 연결. `--connect` 없이는 소켓을 열지 않고 드라이버를 불러오지 않습니다.
+- 테이블 이름 사용·조회, DDL·DML·마이그레이션 실행, 기존 DB 변경, 계정 생성·권한 변경, `flyway_schema_history` 조회.
+  따라서 연결 성공은 **가격 스키마가 있다는 뜻이 아닙니다**(현재 가격·수집·예측 테이블은 없음, 2장).
+- 세션 타임존 조회(4-3의 원래 계획 항목)는 "버전 외 쿼리 없음" 범위를 지키기 위해 넣지 않았습니다. 필요하면 4-4와 함께 추가합니다.
+- 원격·공유 인스턴스 지원. 현재는 거부하며, 배포 단계에서 별도 결정 후 loopback 가드와 TLS 검증을 코드로 바꿔야 합니다.
 
 ## 4. 로컬 연동 구현 계획 (선행 조건 충족 후, 순서대로)
 
@@ -45,8 +75,8 @@
 2. **[BE] 로컬 ML 계정 생성 방식 결정** — 초안 권장: `ah_ml_writer` 분리(ML 테이블 INSERT/UPDATE + 카탈로그 SELECT,
    DDL·DELETE 없음). Docker 초기화 스크립트인지 수동 SQL인지는 BE 결정. 정해지기 전에는 각자 로컬 compose 계정을 씁니다
    (권한 분리 미강제 — 검증 V-5 전까지 한계로 기록).
-3. **[ML] 드라이버 선택과 연결 점검** — 순수 Python MySQL 드라이버 1개를 `uv add`로 추가하고 `check-db-config --connect`
-   같은 **읽기 전용** 점검(서버 버전·세션 타임존·`flyway_schema_history` 최신 버전 조회)을 추가합니다. 쓰기 없음.
+3. **[ML] 드라이버 선택과 연결 점검** — **완료(이 변경)**: PyMySQL 추가, `check-db-config --connect`는 서버 버전만 조회.
+   세션 타임존·`flyway_schema_history` 조회는 하지 않으며, 스키마 버전 확인은 4번에서 다룹니다. 쓰기 없음.
 4. **[ML] 스키마 버전 가드** — 적재기 시작 시 `flyway_schema_history`의 기대 버전과 비교, 다르면 쓰지 않고 종료.
    기대 버전 값은 1번 PR이 병합된 뒤 정합니다.
 5. **[ML] 적재기** — L0(`data/raw`) → L1 행 적재, 재적재 변화 0(초안 9장·검증 케이스 1·2). 끝날 때 테이블별 행 수·체크섬 출력(V-6).
@@ -61,14 +91,27 @@
 | B1 | 가격·수집·예측 테이블 스키마(이름·컬럼·키)가 초안 상태, Flyway 마이그레이션 없음 | 4-1, 4-4, 4-5 | BE 담당(SCRUM-65) + ML 공동 검토 |
 | B2 | 지역 대표값 규칙(D18), 결측 상태(D19), UNKNOWN 시장 처리 | L3 적재 | 팀 결정(초안 14장 #1·#2) |
 | B3 | ML 계정·권한과 생성 위치 | 4-2, V-5 | BE |
-| B4 | 드라이버 선택(순수 Python MySQL 드라이버 1개) — 4-3 구현 중 ML이 정하는 기술 선택이며 별도 승인 절차가 아님 | 4-3 | ML 구현 |
-| B5 | 로컬 Docker 엔진 — 이 세션 PC에서 Docker Desktop 엔진이 응답하지 않아 MySQL 컨테이너 검증 불가 | 실제 연결 검증 | 각 개발자 |
+| B4 | ~~드라이버 선택~~ — **해결**: PyMySQL(`pymysql[rsa]`)로 정함(구현 중 기술 선택) | — | ML 구현 |
+| B5 | ~~로컬 Docker 엔진~~ — **해결**: 2026-11-30 Docker 응답 확인 후 일회용 MySQL 8.4 컨테이너로 연결 점검 검증(7장). 각 개발자의 실제 BE compose DB에 대한 점검은 각자 실행 | — | 각 개발자 |
 
 ## 6. 점검 방법
 
 ```powershell
-uv run agrihungry-ml check-db-config    # 0 준비됨 / 1 누락 / 2 잘못된 값 / 3 loopback 아님
-uv run pytest tests/test_db_config.py   # 소켓 사용 시 실패하도록 막은 오프라인 테스트
+uv run agrihungry-ml check-db-config            # 오프라인: 0 준비됨 / 1 누락 / 2 잘못된 값 / 3 loopback 아님
+uv run agrihungry-ml check-db-config --connect  # 읽기 전용 연결: 0 연결됨 / 1 / 2 / 3 (연결 전 거부) / 5 연결 실패
+uv run pytest tests/test_db_config.py tests/test_db_connect.py
 ```
 
-두 명령 모두 DB에 연결하지 않습니다. 실제 연결 확인은 4-3의 읽기 전용 점검이 추가된 뒤에 가능합니다.
+`tests/test_db_config.py`는 소켓 사용 시 실패하도록 막은 오프라인 테스트입니다. `tests/test_db_connect.py`는 가짜 드라이버로
+성공·오류·정리·비밀값 미노출을 검사하고, 테스트 안에서 127.0.0.1에 띄운 작은 TCP 서버(응답 없음·즉시 끊음)와 닫힌 포트로
+실제 PyMySQL의 제한 시간·오류 코드를 검사합니다. MySQL 서버나 외부 네트워크는 쓰지 않습니다.
+
+## 7. 실제 MySQL 검증 기록 (2026-11-30, 이 PC)
+
+- 대상: 새로 띄운 일회용 컨테이너(`mysql:8.4`, 서버 8.4.13, 이미지 `sha256:8c233bad33d5…`), 고유 이름·라벨, 합성 계정·비밀번호,
+  포트는 **`127.0.0.1:<빈 포트>`에만** 매핑. 기존 컨테이너·볼륨·BE compose DB는 건드리지 않았습니다.
+- 결과: 올바른 합성 계정 → 종료 0 `DB_CONNECTED`, 버전 8.4.13 / 틀린 비밀번호 → 종료 5 `DB_AUTH_FAILED` /
+  없는 DB(제한 계정) → 종료 5 `DB_AUTH_FAILED`(서버가 1044 반환) / `--connect` 없음 → 종료 0, 연결 없음.
+  모든 출력에 합성 사용자 이름·비밀번호 없음. 점검 후 `agrihungry` 스키마의 테이블 수 0(아무것도 만들지 않음).
+- 정리: 정확한 컨테이너 ID와 이름·라벨을 확인한 뒤 그 컨테이너와 익명 볼륨만 삭제.
+- 이 기록은 연결 경로 검증일 뿐이며 BE 스키마·권한(B1·B3)이나 다른 개발자 PC의 DB에 대해서는 아무것도 보여 주지 않습니다.

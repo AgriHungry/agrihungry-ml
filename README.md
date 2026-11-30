@@ -116,18 +116,24 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 - 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
   파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
 
-### 로컬 MySQL 설정 점검 (연결하지 않음)
+### 로컬 MySQL 설정 점검 (기본: 연결하지 않음) / 읽기 전용 연결 점검 (`--connect`)
 
 ```powershell
-uv run agrihungry-ml check-db-config                       # .env.local 또는 환경변수의 ML_DB_*
+uv run agrihungry-ml check-db-config                       # 기본: 오프라인 형식 점검만 (.env.local 또는 환경변수의 ML_DB_*)
+uv run agrihungry-ml check-db-config --connect             # 명시적 선택: 자기 PC MySQL에 1회 연결, SELECT VERSION()만
+uv run agrihungry-ml check-db-config --connect --timeout 3 # 단계별 네트워크 제한 시간(1~30초, 기본 5초)
 ```
 
-- 각자 **자기 PC의** MySQL(BE 저장소 `compose.yaml`)을 가리키는 설정만 검증합니다. 소켓을 열지 않고, DDL·마이그레이션을
-  실행하지 않으며, 비밀번호·사용자 이름은 출력하지 않습니다. 오프라인 형식 점검일 뿐이므로 "준비됨"이 접속 가능을
-  뜻하지는 않습니다. 사용자 이름·비밀번호는 읽은 그대로(앞뒤 공백 포함) 쓰고, 공백뿐이면 누락으로 봅니다.
-- loopback이 아닌 호스트는 종료 3으로 의도적으로 거부합니다. 원격·공유 인스턴스는 지원하지 않으며, 그 단계에서 가드 코드를
-  바꿔야 합니다.
-- 종료 코드: 0 준비됨, 1 변수 누락, 2 사용법·env 파일·잘못된 값, 3 loopback 아닌 호스트.
+- 각자 **자기 PC의** MySQL(BE 저장소 `compose.yaml`)을 가리키는 설정을 검증합니다. 기본 실행은 소켓을 열지 않고 드라이버도
+  불러오지 않으므로 "준비됨"이 접속 가능을 뜻하지는 않습니다. 사용자 이름·비밀번호는 읽은 그대로(앞뒤 공백 포함) 쓰고,
+  공백뿐이면 누락으로 봅니다. 비밀번호·사용자 이름은 어떤 경우에도 출력하지 않습니다.
+- `--connect`를 줄 때만 loopback 대상에 한 번 연결해 `SELECT VERSION()` 하나만 실행하고 연결을 닫습니다. DDL·데이터 변경·
+  마이그레이션·계정 문장은 실행하지 않고, 테이블을 읽지 않으므로 **스키마가 있는지는 알려 주지 않습니다**. 실패는 고정 코드
+  (`DB_AUTH_FAILED`, `DB_TIMEOUT`, `DB_CONNECT_FAILED` 등)로만 보고하고 드라이버 메시지는 출력하지 않습니다.
+- loopback이 아닌 호스트는 `--connect` 여부와 관계없이 연결 전에 종료 3으로 의도적으로 거부합니다. 원격·공유 인스턴스는
+  지원하지 않으며, 그 단계에서 가드 코드와 TLS 검증을 바꿔야 합니다.
+- 종료 코드: 0 준비됨(기본)·연결됨(`--connect`), 1 변수 누락, 2 사용법·env 파일·잘못된 값, 3 loopback 아닌 호스트,
+  5 연결 점검 실패.
 - 계획·선행 조건·남은 결정: [docs/local-db-integration.md](docs/local-db-integration.md).
 
 ## 품질 점검 (CI와 동일)
