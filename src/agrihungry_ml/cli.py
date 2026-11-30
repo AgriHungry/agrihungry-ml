@@ -7,9 +7,13 @@ import sys
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from agrihungry_ml import __version__, collect_cli
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
+
+if TYPE_CHECKING:
+    from agrihungry_ml.db_config import DbTarget
 
 EXIT_READY = 0
 EXIT_MISSING = 1
@@ -17,6 +21,7 @@ EXIT_USAGE = 2
 EXIT_PROBE_FAILED = 3
 EXIT_NO_DATA = 4
 EXIT_UNSUPPORTED_TARGET = 3  # check-db-config: non-loopback host
+EXIT_DB_CONNECT_FAILED = 5  # check-db-config --connect: connection or version query failed
 
 DEFAULT_PROBE_DIR = Path("data/raw/kamis_probe")
 
@@ -50,14 +55,20 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     db_check = subparsers.add_parser(
         "check-db-config",
-        help="Validate local MySQL settings for the ML writer (no connection attempted).",
+        help=(
+            "Validate local MySQL settings for the ML writer (offline by default; "
+            "--connect runs a read-only connectivity check)."
+        ),
         description=(
             "Read ML_DB_HOST/ML_DB_PORT/ML_DB_NAME (defaults 127.0.0.1/3306/agrihungry, "
             "matching the BE compose.yaml) and ML_DB_USERNAME/ML_DB_PASSWORD from the process "
             "environment or the env file. Only variable names are printed for credentials. "
-            "No socket is opened and no DDL/migration is run. Only a loopback host (this "
-            "machine) is accepted at the local development stage. Exit status: 0 ready, "
-            "1 missing variables, 2 usage/env-file/invalid value, 3 non-loopback host."
+            "Without --connect no socket is opened. With --connect one connection is made to "
+            "the loopback target, only SELECT VERSION() is run, and the connection is closed; "
+            "no DDL, data change, migration or account statement is ever run. Only a loopback "
+            "host (this machine) is accepted at the local development stage. Exit status: "
+            "0 ready (offline) / connected (--connect), 1 missing variables, "
+            "2 usage/env-file/invalid value, 3 non-loopback host, 5 connection check failed."
         ),
     )
     db_check.add_argument(
@@ -65,6 +76,21 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help=f"Path to a dotenv file (default: {DEFAULT_ENV_FILE} in the current directory).",
+    )
+    db_check.add_argument(
+        "--connect",
+        action="store_true",
+        help="Opt in: connect to the loopback MySQL and run only SELECT VERSION() (read-only).",
+    )
+    db_check.add_argument(
+        "--timeout",
+        type=int,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "Per-step network timeout for --connect (connect/read/write), "
+            "1-30 seconds, default 5. Requires --connect."
+        ),
     )
     probe = subparsers.add_parser(
         "kamis-probe",
@@ -198,8 +224,14 @@ def _check_config(env_file: Path | None) -> int:
     return EXIT_MISSING
 
 
-def _check_db_config(env_file: Path | None) -> int:
+def _check_db_config(
+    env_file: Path | None, connect: bool = False, timeout: int | None = None
+) -> int:
     from agrihungry_ml.db_config import DbConfigError, load_db_config
+
+    if timeout is not None and not connect:
+        print("error: --timeout requires --connect", file=sys.stderr)
+        return EXIT_USAGE
 
     try:
         status = load_db_config(env_file)
@@ -215,10 +247,11 @@ def _check_db_config(env_file: Path | None) -> int:
         print(f"  {name}: default")
     for name in status.missing:
         print(f"  {name}: missing")
-    print(
-        "note: settings check only; no database connection was attempted, no DDL or "
-        "migration is run by this tool (schema is owned by BE Flyway)."
-    )
+    if not connect:
+        print(
+            "note: settings check only; no database connection was attempted, no DDL or "
+            "migration is run by this tool (schema is owned by BE Flyway)."
+        )
     if not status.ready:
         print("status: missing " + ", ".join(status.missing))
         return EXIT_MISSING
@@ -236,7 +269,34 @@ def _check_db_config(env_file: Path | None) -> int:
         )
         return EXIT_UNSUPPORTED_TARGET
     print(f"target: {target.host}:{target.port}/{target.database} (loopback: this machine only)")
-    print("status: ready")
+    if not connect:
+        print("status: ready")
+        return EXIT_READY
+    return _connect_db(target, timeout)
+
+
+def _connect_db(target: DbTarget, timeout: int | None) -> int:
+    # Imported lazily so the default offline check never loads the driver.
+    from agrihungry_ml import db_connect
+
+    seconds = db_connect.DEFAULT_TIMEOUT_SECONDS if timeout is None else timeout
+    try:
+        db_connect.validate_timeout(seconds)
+    except db_connect.TimeoutOutOfRangeError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    print(
+        f"note: read-only connectivity check; only {db_connect.VERSION_QUERY} is run, "
+        "no DDL, data change, migration or account statement; no table is read, so this "
+        "does not show whether any schema exists."
+    )
+    result = db_connect.check_connection(target, seconds)
+    print(f"connection: {result.code} ({result.elapsed_ms} ms, timeout {seconds}s per step)")
+    if not result.ok:
+        print(f"status: connection failed: {result.code}", file=sys.stderr)
+        return EXIT_DB_CONNECT_FAILED
+    print(f"server version: {result.server_version}")
+    print("status: connected")
     return EXIT_READY
 
 
@@ -246,7 +306,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "check-config":
         return _check_config(args.env_file)
     if args.command == "check-db-config":
-        return _check_db_config(args.env_file)
+        return _check_db_config(args.env_file, args.connect, args.timeout)
     if args.command == "kamis-probe":
         return _kamis_probe(args)
     if args.command == "kamis-collect":
