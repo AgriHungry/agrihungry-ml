@@ -670,7 +670,8 @@ def test_cli_send_and_report_with_fake_transport(
     monkeypatch.chdir(tmp_path)
     fetch = Fetcher()
     monkeypatch.setattr(kp, "https_fetch", fetch)
-    monkeypatch.setattr(kc.SystemClock, "sleep", lambda self, s: None)
+    clock = FakeClock()  # sleeps advance the shared fake wall clock across invocations
+    monkeypatch.setattr(kc, "SystemClock", lambda: clock)
     common = ["--catalog", str(CATALOG), "--start", "2026-11-02", "--end", "2026-11-06",
               "--run-dir", "data/raw/kamis_runs/t1", "--regions", "3211,3311",
               "--items", "cabbage"]  # fmt: skip
@@ -710,3 +711,309 @@ def test_actual_source_shaped_fixture_normalizes(tmp_path: Path) -> None:
         (kq.SOURCE_NORMAL_YEAR, "", ""),
     ]
     assert {o["unit"] for o in obs} == {"1포기"}
+
+
+# ------------------------------------------------------------- review regressions (durable waits)
+
+
+class CrashClock(FakeClock):
+    """Process dies (KeyboardInterrupt) at the first sleep, before time advances."""
+
+    def sleep(self, seconds: float) -> None:
+        raise KeyboardInterrupt
+
+
+def _saved(run: kc.Run) -> dict:
+    return json.loads((run.run_dir / "checkpoint.json").read_text(encoding="utf-8"))
+
+
+def _later_clock(clock: FakeClock, seconds: float = 0.0) -> FakeClock:
+    """A new process: same wall clock (+seconds), fresh monotonic origin."""
+    c = FakeClock()
+    c.t = clock.t + timedelta(seconds=seconds)
+    c.mono = 5.0
+    return c
+
+
+def test_short_retry_after_is_durable_across_interruption_during_wait(tmp_path: Path) -> None:
+    clock = CrashClock()
+    run = new_run(tmp_path, clock)
+    fetch = Fetcher([raise_("HTTP_429", kp.RetryAfter(seconds=30))], clock)
+    with pytest.raises(KeyboardInterrupt):
+        kc.collect(run, CREDS, settings(), clock=clock, fetch=fetch)
+    entry = _saved(run)["queries"][run.plan[0].query_id]
+    deadline = clock.now() + timedelta(seconds=30)
+    assert entry["state"] == kc.DEFERRED
+    assert datetime.fromisoformat(entry["retry_not_before"]) == deadline
+
+    # Resume at the same wall time with a wait budget below the remaining 30 s: no request.
+    c2 = _later_clock(clock)
+    fetch2 = Fetcher(clock=c2)
+    res = kc.collect(reopen(run, c2), CREDS, settings(max_wait_s=10), clock=c2, fetch=fetch2)
+    assert (res.status, fetch2.calls, c2.sleeps) == (kc.INCOMPLETE_DEFERRED, [], [])
+    assert datetime.fromisoformat(res.retry_not_before) == deadline
+    after = _saved(run)["queries"][run.plan[0].query_id]
+    assert after["retry_not_before"] == entry["retry_not_before"]  # never cleared early
+
+    # Resume 10 s later with a sleepable remaining wait: waits exactly the remaining 20 s.
+    c3 = _later_clock(clock, 10)
+    sent_at: list[datetime] = []
+
+    def record(url: str) -> kp.HttpResult:
+        sent_at.append(c3.now())
+        return ok(url)
+
+    fetch3 = Fetcher([record], c3)
+    res3 = kc.collect(reopen(run, c3), CREDS, settings(), clock=c3, fetch=fetch3)
+    assert res3.status == kc.COMPLETE and len(fetch3.calls) == 1
+    assert c3.sleeps == [20.0] and sent_at[0] >= deadline
+
+
+def test_min_interval_is_durable_across_budget_stop_and_crash(tmp_path: Path) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock, regions=["3211", "3311"], items=["cabbage", "apple"])
+    s = settings(max_requests=1, min_interval_s=2.5)
+    res = kc.collect(run, CREDS, s, clock=clock, fetch=Fetcher())
+    assert (res.status, res.requests_sent) == (kc.INCOMPLETE_BUDGET, 1)
+    first_start = datetime.fromisoformat(_saved(run)["last_request_started_at"])
+
+    # Immediate resume in a new process (fresh monotonic clock) still honors the interval.
+    c2 = _later_clock(clock, 0.5)
+    res2 = kc.collect(reopen(run, c2), CREDS, s, clock=c2, fetch=Fetcher())
+    assert res2.requests_sent == 1 and c2.sleeps == [2.0]
+    assert c2.now() - first_start >= timedelta(seconds=2.5)
+
+    # Crash during the request (after IN_PROGRESS): the start is already durable.
+    c3 = _later_clock(c2)
+
+    def crash(url: str) -> kp.HttpResult:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        kc.collect(reopen(run, c3), CREDS, s, clock=c3, fetch=Fetcher([crash]))
+    assert c3.sleeps == [2.5]
+    c4 = _later_clock(c3)
+    run4 = reopen(run, c4)
+    assert any("interrupted" in n for n in run4.notes)
+    res4 = kc.collect(run4, CREDS, s, clock=c4, fetch=Fetcher())
+    assert res4.requests_sent == 1 and c4.sleeps == [2.5]
+
+
+def test_interrupted_request_keeps_pending_retry_deadline(tmp_path: Path) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock)
+    qid = run.plan[0].query_id
+    kc.collect(
+        run,
+        CREDS,
+        settings(max_wait_s=0),
+        clock=clock,
+        fetch=Fetcher([raise_("HTTP_503", kp.RetryAfter(seconds=120))]),
+    )
+    deadline = run.checkpoint["queries"][qid]["retry_not_before"]
+    assert deadline is not None
+    # Simulate a kill that left the query IN_PROGRESS with its deadline still recorded.
+    saved = _saved(run)
+    saved["queries"][qid]["state"] = kc.IN_PROGRESS
+    (run.run_dir / "checkpoint.json").write_text(json.dumps(saved), encoding="utf-8")
+    c2 = _later_clock(clock, 60)
+    run2 = reopen(run, c2)
+    assert run2.checkpoint["queries"][qid]["retry_not_before"] == deadline
+    fetch2 = Fetcher()
+    res = kc.collect(run2, CREDS, settings(max_wait_s=10), clock=c2, fetch=fetch2)
+    assert (res.status, fetch2.calls) == (kc.INCOMPLETE_DEFERRED, [])
+
+
+def test_long_retry_after_is_never_shortened(tmp_path: Path) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock)
+    sixty_days = 60 * 24 * 3600
+    fetch = Fetcher([raise_("HTTP_429", kp.RetryAfter(seconds=sixty_days))])
+    res = kc.collect(run, CREDS, settings(), clock=clock, fetch=fetch)
+    deadline = clock.now() + timedelta(seconds=sixty_days)
+    assert res.status == kc.INCOMPLETE_DEFERRED and clock.sleeps == []
+    assert datetime.fromisoformat(res.retry_not_before) == deadline
+
+    c2 = _later_clock(clock, 31 * 24 * 3600)  # past the old 30-day clamp
+    fetch2 = Fetcher()
+    res2 = kc.collect(reopen(run, c2), CREDS, settings(), clock=c2, fetch=fetch2)
+    assert (res2.status, fetch2.calls) == (kc.INCOMPLETE_DEFERRED, [])
+    assert datetime.fromisoformat(res2.retry_not_before) == deadline
+
+    c3 = _later_clock(clock, sixty_days)
+    res3 = kc.collect(reopen(run, c3), CREDS, settings(), clock=c3, fetch=Fetcher())
+    assert res3.status == kc.COMPLETE
+
+
+def test_unrepresentable_retry_after_stops_without_retry(tmp_path: Path) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock)
+    fetch = Fetcher([raise_("HTTP_429", kp.RetryAfter(seconds=10**30))])
+    res = kc.collect(run, CREDS, settings(), clock=clock, fetch=fetch)
+    assert (res.status, res.reason) == (kc.STOPPED, "RETRY_AFTER_UNREPRESENTABLE")
+    assert res.state_counts[kc.FAILED] == 1 and clock.sleeps == []
+    for kw in ({}, {"retry_failed": True}):
+        fetch2 = Fetcher()
+        res2 = kc.collect(reopen(run, clock), CREDS, settings(**kw), clock=clock, fetch=fetch2)
+        assert res2.status == kc.STOPPED and fetch2.calls == []
+    assert res2.reason == "RETRY_AFTER_UNREPRESENTABLE"
+
+
+def test_exhausted_retries_keep_server_deadline_for_retry_failed(tmp_path: Path) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock)
+    fetch = Fetcher([raise_("HTTP_429", kp.RetryAfter(seconds=600))])
+    res = kc.collect(run, CREDS, settings(max_attempts=1), clock=clock, fetch=fetch)
+    assert (res.status, res.reason) == (kc.STOPPED, "RETRY_EXHAUSTED")
+    fetch2 = Fetcher()
+    res2 = kc.collect(
+        reopen(run, clock), CREDS, settings(retry_failed=True), clock=clock, fetch=fetch2
+    )
+    assert (res2.status, fetch2.calls) == (kc.INCOMPLETE_DEFERRED, [])
+
+
+def test_corrupt_deadline_and_schema1_checkpoint(tmp_path: Path) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock)
+    saved = _saved(run)
+    saved["checkpoint_schema"] = 1
+    del saved["last_request_started_at"]
+    path = run.run_dir / "checkpoint.json"
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    upgraded = reopen(run, clock)
+    assert upgraded.checkpoint["checkpoint_schema"] == kc.CHECKPOINT_SCHEMA
+    saved["queries"][run.plan[0].query_id]["retry_not_before"] = "2026-12-01T00:00:00"  # naive
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    with pytest.raises(kc.CollectError, match="CHECKPOINT_CORRUPT"):
+        reopen(run, clock)
+
+
+@pytest.mark.parametrize("field", ["min_interval_s", "backoff_base_s", "timeout_s", "max_wait_s"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), True, "2"])
+def test_settings_require_finite_numbers(field: str, value: object) -> None:
+    with pytest.raises(kc.CollectError):
+        settings(**{field: value})
+
+
+def test_settings_upper_bounds_for_timing() -> None:
+    for kw in ({"min_interval_s": 1e300}, {"backoff_base_s": 1e300}, {"max_requests": True}):
+        with pytest.raises(kc.CollectError):
+            settings(**kw)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--min-interval-s", "nan"], ["--min-interval-s", "inf"], ["--max-wait-s", "nan"],
+     ["--max-wait-s", "inf"], ["--timeout-s", "nan"]],
+)  # fmt: skip
+def test_cli_non_finite_settings_are_usage_errors_before_any_io(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: list[str]
+) -> None:
+    monkeypatch.setenv(KAMIS_CERT_KEY, FAKE_CERT_KEY)
+    monkeypatch.setenv(KAMIS_CERT_ID, FAKE_CERT_ID)
+    monkeypatch.chdir(tmp_path)
+    fetch = Fetcher()
+    monkeypatch.setattr(kp, "https_fetch", fetch)
+    clock = FakeClock()
+    monkeypatch.setattr(kc, "SystemClock", lambda: clock)
+    args = ["kamis-collect", "--catalog", str(CATALOG), "--start", "2026-11-02",
+            "--end", "2026-11-06", "--run-dir", str(tmp_path / "run"), "--send",
+            "--max-requests", "1", *extra]  # fmt: skip
+    assert main(args) == 2
+    assert fetch.calls == [] and clock.sleeps == [] and list(tmp_path.iterdir()) == []
+
+
+# ------------------------------------------------------------- review regressions (normalization)
+
+
+def test_unexpected_json_types_are_quarantined_not_raised(tmp_path: Path) -> None:
+    good = _row("춘천", "중앙", "11/02", "2,970")
+    rows = [
+        good,
+        {**good, "kindname": 123},
+        {**good, "kindname": True},
+        {**good, "kindname": [1, "a"]},
+        {**good, "kindname": {"k": "가을(1포기)"}},
+        {**good, "kindname": 1.5, "regday": "11/03"},
+        {**good, "itemname": 7, "regday": "11/04"},
+        {**good, "countyname": ["춘천"], "regday": "11/05"},
+        {**good, "yyyy": 2026},
+        {**good, "regday": 1102},
+        {**good, "price": 2970, "regday": "11/06"},
+        {**good, "marketname": 5},
+    ]
+    _, pdir, rdir = _run_with_rows(tmp_path, rows)
+    all_rows = _csv(pdir / "rows.csv")
+    assert len(all_rows) == len(rows)
+    assert all_rows[0]["disposition"] == "OBSERVATION"
+    assert all(r["disposition"].startswith("QUARANTINE_") for r in all_rows[1:])
+    assert [r["src_kindname"] for r in all_rows[1:5]] == [
+        "123",
+        "true",
+        '[1,"a"]',
+        '{"k":"가을(1포기)"}',
+    ]
+    assert {r["unit_status"] for r in all_rows[1:6]} == {"UNPARSEABLE"}
+    assert {r["identity_status"] for r in all_rows[1:8]} == {"MISMATCH"}
+    assert all_rows[8]["src_yyyy"] == "2026" and all_rows[8]["date_status"] == "INVALID_DATE"
+    assert all_rows[10]["src_price"] == "2970" and all_rows[10]["price_status"] == "INVALID"
+    assert len(_csv(pdir / "observations.csv")) == 1
+    assert len(_csv(pdir / "quarantine.csv")) == len(rows) - 1
+    assert (rdir / "quality.md").is_file()
+
+
+def test_quality_counts_every_field_issue_independently(tmp_path: Path) -> None:
+    rows = [
+        _row("춘천", "중앙", "11/02", "2,970"),
+        _row("춘천", "중앙", "11/02", "2,970"),  # duplicate
+        _row("춘천", "중앙", "11/03", "3,000"),
+        _row("춘천", "중앙", "11/03", "3,100"),  # conflict pair
+        _row("춘천", "중앙", "11/04", None),  # null price (kept, not quarantined)
+        _row("춘천", "중앙", "bad", "bad", yyyy="bad"),  # date AND price invalid
+        _row("춘천", "중앙", "11/09", "bad"),  # out of range AND price invalid
+    ]
+    _, pdir, rdir = _run_with_rows(tmp_path, rows)
+    q = json.loads((rdir / "quality.json").read_text(encoding="utf-8"))
+    (s,) = [x for x in q["series"] if x["market_name"] == "중앙"]
+    assert (s["invalid_date_rows"], s["invalid_price_rows"], s["out_of_range_rows"]) == (1, 2, 1)
+    assert s["quarantined_rows"] == 4  # 2 conflict + 2 bad rows, each counted once
+    assert s["rows_with_field_issues"] == 2
+    assert (s["conflict_rows"], s["duplicate_rows_collapsed"], s["null_price_rows"]) == (2, 1, 1)
+    disp = [r["disposition"] for r in _csv(pdir / "rows.csv")]
+    assert disp[5] == "QUARANTINE_INVALID_DATE"  # deterministic primary reason kept
+    assert disp[6] == "QUARANTINE_OUT_OF_REQUEST_RANGE"
+    md = (rdir / "quality.md").read_text(encoding="utf-8")
+    assert "| quarantined | field issues |" in md and "must not be summed" in md
+    line = next(x for x in md.splitlines() if x.startswith("| cabbage | 3211 | 1포기 | MARKET"))
+    assert "| 1 | 4 | 2 | 2 |" in line  # null | quarantined | field issues | conflict
+
+
+def test_sample_metadata_identifies_normalization_implementation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = FakeClock()
+    run = new_run(tmp_path, clock)
+    kc.collect(run, CREDS, settings(), clock=clock, fetch=Fetcher())
+    a = kq.build_outputs(run, tmp_path / "a", tmp_path / "ra")
+    b = kq.build_outputs(run, tmp_path / "b", tmp_path / "rb")
+    assert a == b
+    meta = json.loads((tmp_path / "a" / "sample_metadata.json").read_text(encoding="utf-8"))
+    impl = meta["implementation"]
+    assert impl["normalize_schema"] == kq.NORMALIZE_SCHEMA == meta["normalize_schema"]
+    assert set(impl["modules_sha256"]) == {
+        "kamis_quality.py", "kamis_collector.py", "kamis_probe.py", "kamis_catalog.py"
+    }  # fmt: skip
+    assert {"revision", "dirty"} <= set(impl["source"])
+    assert meta["collection_code"] == run.manifest["code"]  # original collection revision
+
+    module = tmp_path / "normalizer_copy.py"
+    module.write_bytes(Path(kq.__file__).read_bytes())
+    monkeypatch.setattr(kq, "IMPLEMENTATION_MODULES", (module,))
+    c1 = kq.build_outputs(run, tmp_path / "c1", tmp_path / "rc1")
+    module.write_bytes(module.read_bytes().replace(b"\n", b"\r\n"))  # CRLF only: same
+    assert kq.build_outputs(run, tmp_path / "c2", tmp_path / "rc2") == c1
+    module.write_bytes(module.read_bytes() + b"# changed\n")
+    c3 = kq.build_outputs(run, tmp_path / "c3", tmp_path / "rc3")
+    key = "processed/sample_metadata.json"
+    assert c3[key] != c1[key]
+    assert {k: v for k, v in c3.items() if k != key} == {k: v for k, v in c1.items() if k != key}

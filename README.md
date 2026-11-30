@@ -93,8 +93,12 @@ uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-2
 - 산출물: `data/raw/kamis_runs/<run>/`(run.json·catalog.json·checkpoint.json·시도별 원본 raw/),
   `data/processed/kamis_runs/<run>/`(rows/observations/quarantine CSV, sample_metadata.json),
   `reports/kamis_runs/<run>/`(quality.csv/json/md). 모두 git 무시.
-- 종료 코드: 0 완료(또는 계획 출력), 5 미완료(예산 소진 또는 `Retry-After` 연기), 3 중단(200/900, 알 수 없는 구조,
-  TLS/출처 오류, 재시도 소진, 산출물 해시 불일치), 1 인증 변수 없음, 2 사용법 오류·run 식별자 불일치.
+- 종료 코드: 0 완료(또는 계획 출력), 5 미완료(예산 소진, `Retry-After`/요청 간격 대기 연기), 3 중단(200/900,
+  알 수 없는 구조, TLS/출처 오류, 재시도 소진, 표현 불가 `Retry-After`, 산출물 해시 불일치), 1 인증 변수 없음,
+  2 사용법 오류(유한하지 않은 `nan`/`inf` 설정값 포함, 파일·네트워크 접근 전 거부)·run 식별자 불일치.
+- 재시도 대기·요청 간격은 checkpoint에 먼저 기록되므로, 중단·강제 종료 후 즉시 재실행해도 서버 `Retry-After`와
+  `--min-interval-s`를 지킵니다. 남은 대기가 `--max-wait-s`(기본 60초, 최대 600초) 이하일 때만 프로세스 안에서 기다리고,
+  더 길면 연기(종료 5)합니다. 긴 블로킹 대기에 의존하지 말고 연기 후 그 시각 이후에 다시 실행하세요.
 - 세부 규칙: [docs/collection-plan.md](docs/collection-plan.md) 9장.
 
 ## 품질 점검 (CI와 동일)

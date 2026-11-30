@@ -108,7 +108,10 @@ def add_parsers(subparsers: Any) -> None:
     collect.add_argument(
         "--max-wait-s",
         type=float,
-        help="Longest in-process retry wait; longer waits defer and exit 5 (default 60).",
+        help=(
+            "Longest in-process wait for a recorded retry deadline; longer remaining waits "
+            "are checkpointed and exit 5 (default 60, max 600)."
+        ),
     )
     collect.add_argument(
         "--retry-failed",

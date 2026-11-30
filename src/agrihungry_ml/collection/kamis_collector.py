@@ -12,12 +12,18 @@ Rules:
 * Every request goes through :func:`kamis_probe.run_probe` (HTTPS www.kamis.or.kr:443
   origin checks, credential redaction, exclusive per-attempt artifacts).
 * One request at a time, at least ``min_interval_s`` between request starts, at most
-  ``max_requests`` per invocation, at most ``max_attempts`` per query in total.
+  ``max_requests`` per invocation, at most ``max_attempts`` per query in total. The wall
+  clock start of the latest request is checkpointed *before* it is sent, so the interval
+  also holds across invocations (budget stop, crash or kill followed by an immediate resume).
 * ``000`` (validated shape) and ``001`` (no data) complete a query. ``200``/``900``,
   unknown codes/shapes, malformed ``000``, TLS/origin/redirect failures stop the run.
-  Only timeouts, network errors, HTTP 429 and 5xx are retried, honoring ``Retry-After``;
-  a wait above ``max_wait_s`` is checkpointed as ``DEFERRED`` with a not-before time and
-  the run exits incomplete instead of retrying early or sleeping unbounded.
+  Only timeouts, network errors, HTTP 429 and 5xx are retried, honoring ``Retry-After``.
+  Every retry wait is first checkpointed as ``DEFERRED`` with its full, unshortened
+  not-before deadline, then waited for in-process only if the remaining time is at most
+  ``max_wait_s``; otherwise the run exits incomplete. A resumed run obeys the remaining
+  deadline and never clears it before a request may legally start. A ``Retry-After`` whose
+  deadline cannot be represented stops the query (``RETRY_AFTER_UNREPRESENTABLE``) instead of
+  substituting an earlier time.
 * A query is ``DONE`` only after its artifact is written and hashed and the checkpoint has
   been atomically replaced. On resume, a ``DONE`` query is skipped only if its artifact
   still exists with the recorded SHA-256; otherwise the run refuses unless
@@ -28,6 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess  # noqa: S404 - fixed git argv only, for revision metadata
 import time
@@ -50,19 +57,24 @@ from agrihungry_ml.collection.kamis_catalog import (
 from agrihungry_ml.config import KamisCredentials
 
 RUN_SCHEMA = 1
-CHECKPOINT_SCHEMA = 1
+CHECKPOINT_SCHEMA = 2  # 2 adds last_request_started_at; 1 is upgraded on open
+_UPGRADABLE_CHECKPOINT_SCHEMAS = frozenset({1, CHECKPOINT_SCHEMA})
 
 # Project-chosen conservative defaults; KAMIS publishes no quota/interval (unverified).
 DEFAULT_MIN_INTERVAL_S = 2.0
 MIN_INTERVAL_FLOOR_S = 1.0
+MIN_INTERVAL_CAP_S = 600.0
 DEFAULT_MAX_ATTEMPTS = 3
 MAX_ATTEMPTS_CAP = 5
 DEFAULT_MAX_WAIT_S = 60.0
 MAX_WAIT_CAP_S = 600.0
 DEFAULT_BACKOFF_BASE_S = 5.0
+BACKOFF_BASE_CAP_S = 3600.0
 TIMEOUT_CAP_S = 60.0
 MAX_REQUESTS_CAP = 1000
-MAX_DEFER_S = 30 * 24 * 3600.0
+# In-process waits per gate before deferring (guards against a wall clock that does not
+# advance while sleeping); never an early request.
+MAX_GATE_SLEEPS = 3
 
 PENDING = "PENDING"
 IN_PROGRESS = "IN_PROGRESS"
@@ -108,6 +120,28 @@ class SystemClock:
 def iso(dt: datetime) -> str:
     """Offset ISO-8601 timestamp, second precision (e.g. ``2026-11-30T10:00:00+09:00``)."""
     return dt.isoformat(timespec="seconds")
+
+
+def iso_exact(dt: datetime) -> str:
+    """Offset ISO-8601 instant without truncation (microseconds only when nonzero).
+
+    Used for not-before deadlines and request starts, where rounding down to whole seconds
+    would allow an early request.
+    """
+    return dt.isoformat()
+
+
+def parse_instant(value: Any) -> datetime | None:
+    """Parse a checkpointed aware timestamp; ``None`` stays ``None``; anything else is corrupt."""
+    if value is None:
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise CollectError("CHECKPOINT_CORRUPT") from None
+    if dt.utcoffset() is None:
+        raise CollectError("CHECKPOINT_CORRUPT")
+    return dt
 
 
 def git_info() -> dict[str, Any]:
@@ -303,6 +337,7 @@ def _validate_and_repair(run: Run, *, requeue_invalid: bool, fix: bool) -> None:
     queries = run.checkpoint.get("queries")
     if not isinstance(queries, dict):
         raise CollectError("CHECKPOINT_CORRUPT")
+    parse_instant(run.checkpoint.get("last_request_started_at"))
     known = {q.query_id for q in run.plan}
     if set(queries) - known:
         raise CollectError("CHECKPOINT_UNKNOWN_QUERY")
@@ -310,9 +345,11 @@ def _validate_and_repair(run: Run, *, requeue_invalid: bool, fix: bool) -> None:
         st = queries.setdefault(q.query_id, _new_query_state())
         if not isinstance(st, dict) or st.get("state") not in STATES:
             raise CollectError("CHECKPOINT_CORRUPT")
+        parse_instant(st.get("retry_not_before"))
         if st["state"] == IN_PROGRESS:
             # Crash/kill during a request: the attempt is not done; its probe manifest
-            # stays on disk as IN_PROGRESS evidence. Requeue explicitly and say so.
+            # stays on disk as IN_PROGRESS evidence. Requeue explicitly and say so. A
+            # recorded retry deadline is kept: an interruption never erases a cooldown.
             run.notes.append(f"interrupted attempt requeued: {q.query_id[:12]}")
             if fix:
                 st["attempts"].append({"outcome": "INTERRUPTED", "at": None})
@@ -368,10 +405,13 @@ def open_run(
         )
         if (
             not isinstance(checkpoint, dict)
-            or checkpoint.get("checkpoint_schema") != CHECKPOINT_SCHEMA
+            or checkpoint.get("checkpoint_schema") not in _UPGRADABLE_CHECKPOINT_SCHEMAS
             or checkpoint.get("run_fingerprint") != fingerprint
         ):
             raise CollectError("CHECKPOINT_CORRUPT")
+        # Schema 1 had no persisted request start: upgraded in memory, saved on next write.
+        checkpoint["checkpoint_schema"] = CHECKPOINT_SCHEMA
+        checkpoint.setdefault("last_request_started_at", None)
         run = Run(run_dir, spec, plan, manifest, checkpoint, [])
         _validate_and_repair(run, requeue_invalid=requeue_invalid, fix=create)
         return run
@@ -400,6 +440,7 @@ def open_run(
         "checkpoint_schema": CHECKPOINT_SCHEMA,
         "run_fingerprint": fingerprint,
         "queries": {q.query_id: _new_query_state() for q in plan},
+        "last_request_started_at": None,
         "sessions": [],
     }
     # run.json is written last: its presence means the run is fully initialized. A crash
@@ -442,17 +483,39 @@ class CollectSettings:
     retry_failed: bool = False
 
     def __post_init__(self) -> None:
+        for value, code in (
+            (self.max_requests, "INVALID_MAX_REQUESTS"),
+            (self.max_attempts, "INVALID_MAX_ATTEMPTS"),
+        ):
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise CollectError(code)
+        # Timing controls must be finite real numbers (NaN/inf would bypass pacing or
+        # overflow a deadline). Each bound below is also written so that NaN fails it.
+        for value, code in (
+            (self.min_interval_s, "INVALID_MIN_INTERVAL"),
+            (self.timeout_s, "INVALID_TIMEOUT"),
+            (self.max_wait_s, "INVALID_MAX_WAIT"),
+            (self.backoff_base_s, "INVALID_BACKOFF"),
+        ):
+            if (
+                not isinstance(value, int | float)
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+            ):
+                raise CollectError(code)
         if not 1 <= self.max_requests <= MAX_REQUESTS_CAP:
             raise CollectError("INVALID_MAX_REQUESTS")
-        if self.min_interval_s < MIN_INTERVAL_FLOOR_S:
+        if not self.min_interval_s >= MIN_INTERVAL_FLOOR_S:
             raise CollectError("MIN_INTERVAL_TOO_SMALL")
+        if not self.min_interval_s <= MIN_INTERVAL_CAP_S:
+            raise CollectError("INVALID_MIN_INTERVAL")
         if not 1 <= self.max_attempts <= MAX_ATTEMPTS_CAP:
             raise CollectError("INVALID_MAX_ATTEMPTS")
         if not 0 < self.timeout_s <= TIMEOUT_CAP_S:
             raise CollectError("INVALID_TIMEOUT")
         if not 0 <= self.max_wait_s <= MAX_WAIT_CAP_S:
             raise CollectError("INVALID_MAX_WAIT")
-        if self.backoff_base_s < 0:
+        if not 0 <= self.backoff_base_s <= BACKOFF_BASE_CAP_S:
             raise CollectError("INVALID_BACKOFF")
 
 
@@ -501,7 +564,7 @@ def collect(
     save_checkpoint(run, secrets)
 
     sent = 0
-    last_start: float | None = None
+    last_start_mono: float | None = None  # this invocation; the wall start is checkpointed
 
     def finish(status: str, reason: str | None, not_before: str | None = None) -> CollectResult:
         session.update(
@@ -513,11 +576,58 @@ def collect(
                 "state_counts": run.state_counts(),
             }
         )
+        if not_before is not None:
+            session["retry_not_before"] = not_before
         save_checkpoint(run, secrets)
         return CollectResult(status, reason, sent, run.state_counts(), not_before)
 
     def stamp() -> str:
         return clock.now().strftime("%Y%m%dT%H%M%S%z")
+
+    def next_deadline(outcome: kp.ProbeOutcome, failures: int) -> datetime | None:
+        """Full not-before time of the next attempt (never shortened); None if unrepresentable."""
+        now = clock.now()
+        ra = outcome.retry_after
+        try:
+            if ra is not None and ra.at_utc is not None:
+                return max(now, ra.at_utc.astimezone(now.tzinfo))
+            if ra is not None and ra.seconds is not None:
+                return now + timedelta(seconds=ra.seconds)
+            if ra is not None:
+                return now
+            return now + timedelta(seconds=settings.backoff_base_s * 2 ** (failures - 1))
+        except (OverflowError, ValueError):
+            return None
+
+    def gate(st: dict[str, Any], defer_reason: str | None) -> CollectResult | None:
+        """Wait (bounded) until the query's retry deadline and the request spacing both allow a
+        request start. Returns a deferred result instead of waiting longer than allowed."""
+        for sleeps in range(MAX_GATE_SLEEPS + 1):
+            now = clock.now()
+            retry_nb = parse_instant(st["retry_not_before"])
+            last = parse_instant(run.checkpoint["last_request_started_at"])
+            pace_nb = last + timedelta(seconds=settings.min_interval_s) if last else None
+            retry_wait = (retry_nb - now).total_seconds() if retry_nb else 0.0
+            pace_wait = (pace_nb - now).total_seconds() if pace_nb else 0.0
+            if last_start_mono is not None:
+                elapsed = clock.monotonic() - last_start_mono
+                pace_wait = max(pace_wait, settings.min_interval_s - elapsed)
+            wait = max(retry_wait, pace_wait)
+            if wait <= 0:
+                return None
+            if retry_wait > 0 and (retry_wait > settings.max_wait_s or sleeps == MAX_GATE_SLEEPS):
+                return finish(
+                    INCOMPLETE_DEFERRED, defer_reason or "RETRY_NOT_BEFORE", st["retry_not_before"]
+                )
+            if pace_wait > settings.min_interval_s or sleeps == MAX_GATE_SLEEPS:
+                # Wall clock moved backwards or does not advance: defer, never send early.
+                return finish(
+                    INCOMPLETE_DEFERRED,
+                    "MIN_INTERVAL_NOT_ELAPSED",
+                    iso_exact(pace_nb) if pace_nb is not None else None,
+                )
+            clock.sleep(wait)
+        return None  # pragma: no cover - the last iteration always returns
 
     for pq in run.plan:
         st = run.checkpoint["queries"][pq.query_id]
@@ -526,29 +636,37 @@ def collect(
         if st["state"] == FAILED:
             if not settings.retry_failed:
                 return finish(STOPPED, "PREVIOUS_FAILURE")
-            st.update({"state": PENDING, "transient_failures": 0})
+            if st.get("retry_blocked"):
+                # The server asked for a wait we cannot represent: never retried automatically.
+                return finish(STOPPED, st["retry_blocked"])
+            # A recorded server deadline survives the requeue; gate() still obeys it.
+            st.update(
+                {
+                    "state": DEFERRED if st["retry_not_before"] else PENDING,
+                    "transient_failures": 0,
+                }
+            )
             st["attempts"].append({"outcome": "REQUEUED_BY_RETRY_FAILED"})
-        if st["state"] == DEFERRED:
-            not_before = datetime.fromisoformat(st["retry_not_before"])
-            if clock.now() < not_before:
-                return finish(INCOMPLETE_DEFERRED, "RETRY_NOT_BEFORE", st["retry_not_before"])
-            st.update({"state": PENDING, "retry_not_before": None})
 
+        defer_reason: str | None = None
         while True:
             if st["transient_failures"] >= settings.max_attempts:
                 st["state"] = FAILED
                 return finish(STOPPED, "RETRY_EXHAUSTED")
             if sent >= settings.max_requests:
                 return finish(INCOMPLETE_BUDGET, "MAX_REQUESTS_REACHED")
-            if last_start is not None:
-                wait = settings.min_interval_s - (clock.monotonic() - last_start)
-                if wait > 0:
-                    clock.sleep(wait)
+            blocked = gate(st, defer_reason)
+            if blocked is not None:
+                return blocked
+            started = clock.now()
             st["state"] = IN_PROGRESS
-            save_checkpoint(run, secrets)  # a crash from here on never looks DONE
+            run.checkpoint["last_request_started_at"] = iso_exact(started)
+            # Saved before sending: a crash from here on never looks DONE, and the spacing to
+            # the next request holds even if this process dies.
+            save_checkpoint(run, secrets)
 
-            last_start = clock.monotonic()
-            requested_at = iso(clock.now())
+            last_start_mono = clock.monotonic()
+            requested_at = iso(started)
             try:
                 outcome = kp.run_probe(
                     pq.query,
@@ -562,7 +680,7 @@ def collect(
                 # Local failures (sanitize, output name) before/after sending: stop.
                 sent += 1
                 st["attempts"].append({"outcome": exc.code, "requested_at": requested_at})
-                st["state"] = FAILED
+                st.update({"state": FAILED, "retry_not_before": None})
                 return finish(STOPPED, exc.code)
             sent += 1
             attempt: dict[str, Any] = {
@@ -579,6 +697,7 @@ def collect(
 
             if outcome.status in ("SOURCE_000", "SOURCE_001") and outcome.artifact:
                 st["state"] = DONE_000 if outcome.status == "SOURCE_000" else DONE_001
+                st["retry_not_before"] = None
                 st["completed"] = {
                     "artifact": attempt["artifact"],
                     "sha256": attempt["artifact_sha256"],
@@ -589,28 +708,30 @@ def collect(
                 save_checkpoint(run, secrets)
                 break
             if outcome.status not in TRANSIENT_CODES:
-                st["state"] = FAILED
+                st.update({"state": FAILED, "retry_not_before": None})
                 return finish(STOPPED, outcome.status)
 
             st["transient_failures"] += 1
+            deadline = next_deadline(outcome, st["transient_failures"])
+            if deadline is None:
+                attempt["retry_not_before"] = "UNREPRESENTABLE"
+                st.update(
+                    {
+                        "state": FAILED,
+                        "retry_not_before": None,
+                        "retry_blocked": "RETRY_AFTER_UNREPRESENTABLE",
+                    }
+                )
+                return finish(STOPPED, "RETRY_AFTER_UNREPRESENTABLE")
+            attempt["retry_not_before"] = iso_exact(deadline)
+            # Recorded even when retries are exhausted, so a later --retry-failed obeys it.
+            st["retry_not_before"] = iso_exact(deadline)
             if st["transient_failures"] >= settings.max_attempts:
                 st["state"] = FAILED
                 return finish(STOPPED, "RETRY_EXHAUSTED")
-            if outcome.retry_after is not None:
-                wait = outcome.retry_after.delay_from(clock.now())
-            else:
-                wait = settings.backoff_base_s * 2 ** (st["transient_failures"] - 1)
-            if wait > settings.max_wait_s:
-                # Clamp only the recorded horizon (avoids datetime overflow on absurd values);
-                # the run still exits and never retries before this time.
-                horizon = min(wait, MAX_DEFER_S)
-                not_before = iso(clock.now() + timedelta(seconds=horizon))
-                st.update({"state": DEFERRED, "retry_not_before": not_before})
-                return finish(INCOMPLETE_DEFERRED, outcome.status, not_before)
-            st["state"] = PENDING
-            save_checkpoint(run, secrets)
-            if wait > 0:
-                clock.sleep(wait)
+            st["state"] = DEFERRED
+            save_checkpoint(run, secrets)  # the full deadline is durable before any wait
+            defer_reason = outcome.status
 
     return finish(COMPLETE, None)
 

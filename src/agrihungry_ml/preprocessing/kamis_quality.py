@@ -8,8 +8,13 @@ byte-identical files and checksums.
 Outputs (``processed_dir``): ``rows.csv`` (every source row with per-field statuses),
 ``observations.csv`` (derived sample: valid rows, identical duplicates collapsed with a
 count), ``quarantine.csv`` (rows that must not become observations, with a reason) and
-``sample_metadata.json`` (inputs + output checksums). Reports (``reports_dir``):
-``quality.csv``, ``quality.json``, ``quality.md``.
+``sample_metadata.json`` (inputs, output checksums and the identity of the normalization
+implementation that produced them). Reports (``reports_dir``): ``quality.csv``,
+``quality.json``, ``quality.md``.
+
+Unexpected JSON types in source fields (numbers, booleans, lists, objects) never raise: they
+fail the strict date/price/kindname checks, the row is quarantined, and ``rows.csv`` keeps the
+raw value (non-strings as compact JSON).
 
 What this deliberately does NOT do: average markets, build a regional daily price, treat
 ``평균``/``평년`` rows as market observations, convert ``평년`` into a historical price,
@@ -35,7 +40,15 @@ from agrihungry_ml.collection import kamis_collector as kc
 from agrihungry_ml.collection import kamis_probe as kp
 from agrihungry_ml.collection.kamis_catalog import Catalog, PlannedQuery
 
-NORMALIZE_SCHEMA = 1
+NORMALIZE_SCHEMA = 2  # 2: per-field quality counts, unique quarantine count, implementation id
+
+# Modules whose code decides normalized/quality output bytes; hashed into sample_metadata.
+IMPLEMENTATION_MODULES: tuple[Path, ...] = (
+    Path(__file__),
+    Path(kc.__file__),
+    Path(kp.__file__),
+    Path(__file__).resolve().parents[1] / "collection" / "kamis_catalog.py",
+)
 
 MARKET = "MARKET"
 SOURCE_AVERAGE = "SOURCE_AVERAGE"  # countyname "평균": source aggregate, not a market
@@ -130,14 +143,19 @@ class RowRecord:
             "Y" if q.convert_kg else "N",
             self.unit,
             self.row_type,
-            str(self.src.get("countyname")),
-            str(self.src.get("marketname")),
+            _src_str(self.src.get("countyname")),
+            _src_str(self.src.get("marketname")),
             self.obs_date.isoformat() if self.obs_date else "",
         )
 
 
 def _src_str(v: Any) -> str:
-    return "" if v is None else str(v)
+    """Source value for CSV: strings verbatim, null empty, other JSON types as compact JSON."""
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return v
+    return json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 def build_row(
@@ -152,7 +170,9 @@ def build_row(
 
     identity = "NOT_APPLICABLE"
     if rtype == MARKET:
-        m = _KINDNAME_RE.fullmatch(row.get("kindname") or "")
+        kindname = row.get("kindname")
+        # A non-string kindname (number, bool, list, object) is unparseable, never coerced.
+        m = _KINDNAME_RE.fullmatch(kindname) if isinstance(kindname, str) else None
         unit = m.group("unit") if m else ""
         unit_source = "KINDNAME"
         unit_status = "UNPARSEABLE" if not m else ("MATCH" if unit == item.unit else "MISMATCH")
@@ -395,14 +415,40 @@ QUALITY_COLUMNS = (
     "item_key", "country_code", "category_code", "item_code", "kind_code", "rank_code",
     "unit", "unit_source", "row_type", "county_name", "market_name", "market_code",
     "raw_rows", "valid_observations", "duplicate_rows_collapsed", "distinct_valid_dates",
-    "first_valid_date", "last_valid_date", "null_price_rows", "invalid_price_rows",
-    "invalid_date_rows", "out_of_range_rows", "conflict_rows", "unit_mismatch_rows",
-    "identity_mismatch_rows", "zero_price_observations", "period_calendar_days",
+    "first_valid_date", "last_valid_date", "quarantined_rows", "rows_with_field_issues",
+    "null_price_rows", "invalid_price_rows", "invalid_date_rows", "out_of_range_rows",
+    "conflict_rows", "unit_mismatch_rows", "identity_mismatch_rows",
+    "zero_price_observations", "period_calendar_days",
     "acquired_calendar_days", "source_no_data_days", "not_acquired_days",
     "missing_days_in_acquired", "longest_missing_run_days", "longest_missing_run_start",
     "calendar_coverage_of_acquired", "weekdays_in_acquired", "valid_dates_on_weekdays",
     "valid_dates_on_weekends", "valid_dates_by_year", "valid_dates_by_season",
 )  # fmt: skip
+
+
+NULL_PRICE_STATUSES = frozenset({"NULL", "EMPTY", "DASH"})
+
+
+def field_issues(r: RowRecord) -> dict[str, bool]:
+    """Independent per-field flags of one row. A row may carry several at once.
+
+    ``unit_mismatch`` covers MISMATCH and UNPARSEABLE units; an unparseable kindname also
+    makes the identity unverifiable, so it raises both ``unit_mismatch`` and
+    ``identity_mismatch``. ``null_price`` is informative (null/empty/dash, never 0), not a
+    field error.
+    """
+    return {
+        "invalid_date": r.date_status == "INVALID_DATE",
+        "out_of_range": r.date_status == "OUT_OF_REQUEST_RANGE",
+        "invalid_price": r.price_status == "INVALID",
+        "null_price": r.price_status in NULL_PRICE_STATUSES,
+        "unit_mismatch": r.unit_status in ("MISMATCH", "UNPARSEABLE"),
+        "identity_mismatch": r.identity_status == "MISMATCH",
+    }
+
+
+_ERROR_FLAGS = ("invalid_date", "out_of_range", "invalid_price", "unit_mismatch",
+                "identity_mismatch")  # fmt: skip
 
 
 def _longest_missing_run(acquired: list[date], valid: set[date]) -> tuple[int, date | None]:
@@ -441,6 +487,8 @@ def quality(inputs: Inputs, derived: Derived) -> list[dict[str, Any]]:
     for gkey in sorted(groups):
         idxs = groups[gkey]
         disp = Counter(derived.dispositions[i] for i in idxs)
+        flags = [field_issues(inputs.rows[i]) for i in idxs]
+        flag_count = Counter(k for f in flags for k, v in f.items() if v)
         obs = [inputs.rows[i] for i in idxs if derived.dispositions[i] == "OBSERVATION"]
         valid_dates = sorted({r.obs_date for r in obs if r.obs_date})
         days = dstat[(gkey[0], gkey[1])]
@@ -456,13 +504,18 @@ def quality(inputs: Inputs, derived: Derived) -> list[dict[str, Any]]:
                 "distinct_valid_dates": len(valid_dates),
                 "first_valid_date": valid_dates[0].isoformat() if valid_dates else None,
                 "last_valid_date": valid_dates[-1].isoformat() if valid_dates else None,
-                "null_price_rows": disp["NULL_PRICE"],
-                "invalid_price_rows": disp["QUARANTINE_INVALID_PRICE"],
-                "invalid_date_rows": disp["QUARANTINE_INVALID_DATE"],
-                "out_of_range_rows": disp["QUARANTINE_OUT_OF_REQUEST_RANGE"],
+                # Unique rows (each row counted once, whatever its reasons).
+                "quarantined_rows": sum(n for k, n in disp.items() if k.startswith("QUARANTINE_")),
+                "rows_with_field_issues": sum(1 for f in flags if any(f[k] for k in _ERROR_FLAGS)),
+                # Independent per-field counts: overlapping, do not sum them as rows.
+                "null_price_rows": flag_count["null_price"],
+                "invalid_price_rows": flag_count["invalid_price"],
+                "invalid_date_rows": flag_count["invalid_date"],
+                "out_of_range_rows": flag_count["out_of_range"],
+                "unit_mismatch_rows": flag_count["unit_mismatch"],
+                "identity_mismatch_rows": flag_count["identity_mismatch"],
+                # Cross-row outcomes (disposition-based).
                 "conflict_rows": disp["QUARANTINE_CONFLICT"],
-                "unit_mismatch_rows": disp["QUARANTINE_UNIT_MISMATCH"],
-                "identity_mismatch_rows": disp["QUARANTINE_IDENTITY_MISMATCH"],
                 "zero_price_observations": sum(1 for r in obs if r.price == 0),
                 "period_calendar_days": period_days,
                 "acquired_calendar_days": len(acquired),
@@ -542,6 +595,12 @@ def _markdown(run: kc.Run, req: list[dict[str, Any]], qual: list[dict[str, Any]]
         " not completed (pending, deferred or failed) and are not source gaps.",
         "- One kind/grade per item is a seasonal slice; limited coverage here does not show"
         " that the crop is unsupported.",
+        "- `quarantined` and `field issues` count unique rows. The per-field counts in"
+        " quality.csv/json (`invalid_date_rows`, `invalid_price_rows`, `out_of_range_rows`,"
+        " `unit_mismatch_rows`, `identity_mismatch_rows`, `null_price_rows`) are independent"
+        " and overlap: one row can raise several, so they must not be summed as rows. An"
+        " unparseable kindname raises both unit and identity mismatch. `conflict` rows are"
+        " quarantined; `null` rows (null/empty/`-` price, never 0) are kept in rows.csv.",
         "",
         "## Requests by item and region",
         "",
@@ -556,24 +615,44 @@ def _markdown(run: kc.Run, req: list[dict[str, Any]], qual: list[dict[str, Any]]
         "## Series (item / region / row type / market)",
         "",
         "| item | region | unit | row type | county | market | raw | valid | dates | first |"
-        " last | null | invalid | conflict | coverage | longest gap |",
+        " last | null | quarantined | field issues | conflict | coverage | longest gap |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
-        " --- | --- |",
+        " --- | --- | --- |",
     ]
     for q in qual:
-        invalid = (
-            q["invalid_price_rows"] + q["invalid_date_rows"] + q["out_of_range_rows"]
-            + q["unit_mismatch_rows"] + q["identity_mismatch_rows"]
-        )  # fmt: skip
         lines.append(
             f"| {q['item_key']} | {q['country_code']} | {q['unit']} | {q['row_type']} |"
             f" {q['county_name']} | {q['market_name'] or '-'} | {q['raw_rows']} |"
             f" {q['valid_observations']} | {q['distinct_valid_dates']} |"
             f" {q['first_valid_date'] or '-'} | {q['last_valid_date'] or '-'} |"
-            f" {q['null_price_rows']} | {invalid} | {q['conflict_rows']} |"
+            f" {q['null_price_rows']} | {q['quarantined_rows']} |"
+            f" {q['rows_with_field_issues']} | {q['conflict_rows']} |"
             f" {q['calendar_coverage_of_acquired'] or '-'} | {q['longest_missing_run_days']} |"
         )
     return "\n".join(lines) + "\n"
+
+
+def implementation_identity() -> dict[str, Any]:
+    """Deterministic identity of the code that produced the derived outputs.
+
+    SHA-256 of each normalization module (line endings normalized to LF, so a CRLF checkout
+    hashes the same) plus the source git revision/dirty flag of this checkout. Separate from
+    ``collection_code`` (the revision that created the run). No timestamps.
+    """
+    modules: dict[str, str] = {}
+    for path in IMPLEMENTATION_MODULES:
+        try:
+            data = path.read_bytes().replace(b"\r\n", b"\n")
+        except OSError:
+            modules[path.name] = "unreadable"
+            continue
+        modules[path.name] = hashlib.sha256(data).hexdigest()
+    return {
+        "package_version": __version__,
+        "normalize_schema": NORMALIZE_SCHEMA,
+        "modules_sha256": dict(sorted(modules.items())),
+        "source": kc.git_info(),
+    }
 
 
 def build_outputs(run: kc.Run, processed_dir: Path, reports_dir: Path) -> dict[str, str]:
@@ -614,6 +693,8 @@ def build_outputs(run: kc.Run, processed_dir: Path, reports_dir: Path) -> dict[s
     metadata = {
         "normalize_schema": NORMALIZE_SCHEMA,
         "code_version": __version__,
+        "implementation": implementation_identity(),
+        "collection_code": run.manifest.get("code"),
         "run_id": run.manifest["run_id"],
         "run_fingerprint": run.fingerprint,
         "period": run.manifest["period"],
