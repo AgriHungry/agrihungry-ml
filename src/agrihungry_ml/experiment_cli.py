@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -99,6 +100,25 @@ def run(args: argparse.Namespace) -> int:
     for r in result["runs"]:
         print(
             f"lag {r['lag_days']}: train targets={r['train_targets']} test tasks={r['test_tasks']}"
+        )
+    w = result["metric_definitions"]["wape"]
+    print(
+        f"metrics: MAE (KRW per item unit) and {w['version']} = {w['formula']}, per item unit "
+        f"(never pooled); ratio rounded to {bt.WAPE_DECIMALS} decimals, markdown shows percent"
+    )
+    for r in result["runs"]:
+        reasons = Counter(
+            cell["common"]["models"][bt.BASELINE]["wape_common"]["null_reason"]
+            for by_h in r["results"].values()
+            for cell in by_h.values()
+        )
+        cells = sum(reasons.values())
+        empty = reasons.get(bt.WAPE_EMPTY, 0)
+        zero = reasons.get(bt.WAPE_ZERO_DENOMINATOR, 0)
+        print(
+            f"lag {r['lag_days']}: common-cohort WAPE null in {empty + zero}/{cells} "
+            f"item x horizon cells ({bt.WAPE_EMPTY}={empty}, {bt.WAPE_ZERO_DENOMINATOR}={zero}); "
+            "empty cells are not comparable"
         )
     print(f"json: {json_path}")
     print(f"markdown: {md_path}")
