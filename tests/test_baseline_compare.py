@@ -814,3 +814,43 @@ def test_backtest_half_krw_medians_keep_exact_wape_denominator() -> None:
                     fractional += 1
     # the old rounding would have hidden these .5 KRW denominators
     assert fractional > 0
+
+
+def _cohort_case(base_err: float, model_err: float) -> tuple[list, list, list[str]]:
+    key = SeriesKey("onion", "1101", "200", "245", "00", "04", "1kg")
+    day = date(2026, 1, 10)
+    task = bt.Task(key, day, 28, day - timedelta(days=28), day - timedelta(days=29), 1000.0, ())
+    preds = [{"persistence": 1000.0 + base_err, "rolling_median_28d": 1000.0 - model_err}]
+    return [task], preds, ["persistence", "rolling_median_28d"]
+
+
+@pytest.mark.parametrize(
+    ("model_err", "rounded_rel", "beats"),
+    [
+        (199.1, 1.0, True),  # true ratio 0.9955 -> shown 1.00 but strictly better
+        (198.9, 0.99, True),  # 0.9945 -> shown 0.99
+        (200.0, 1.0, False),  # exact tie is not better
+        (200.9, 1.0, False),  # 1.0045 -> shown 1.00, worse
+    ],
+)
+def test_summary_better_uses_unrounded_mae_not_rounded_ratio(
+    model_err: float, rounded_rel: float, beats: bool
+) -> None:
+    """Regression (SCRUM-68 cross-review): the summary used the 2-dp rounded ratio, so a true
+    ratio of 0.9951 (onion h28 med28, lag 1) was counted "not better" while 0.9947 counted."""
+    tasks, preds, names = _cohort_case(200.0, model_err)
+    common = bt._cohort_metrics([0], tasks, preds, names)
+    assert common["models"]["rolling_median_28d"]["rel_mae_vs_persistence"] == rounded_rel
+    better = {("g", 28): bt.models_beating_baseline([0], tasks, preds, names)}
+    results = {"g": {"28": {"common": common}}}
+    summary = bt._summary(results, names, [28], better)
+    assert summary == {"28": {"rolling_median_28d": f"{int(beats)}/1"}}
+
+
+def test_summary_empty_cohort_is_not_compared() -> None:
+    names = ["persistence", "rolling_median_28d"]
+    assert bt.models_beating_baseline([], [], [], names) == set()
+    results = {"g": {"28": {"common": bt._cohort_metrics([], [], [], names)}}}
+    assert bt._summary(results, names, [28], {("g", 28): set()}) == {
+        "28": {"rolling_median_28d": "0/0"}
+    }
