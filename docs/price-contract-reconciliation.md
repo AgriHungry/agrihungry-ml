@@ -6,13 +6,14 @@
 >
 > 작성 2026-12-02 KST · Claude Code (Orca task_12e832904283). 기반 ML commit `683c812`(= `origin/dev`).
 > KAMIS 호출 0, OAuth 0, DB·서버 연결 0, 계정·GRANT 생성 0, Notion·Jira 수정 0, 코드·데이터 변경 0. 문서만 변경.
+> 검토 보정(2026-12-02): 외부 자원(계정·GRANT·카탈로그 행·공유 DB·EC2)의 "없음"을 "검토한 근거가 만들거나 확인하지 않음"으로 좁혔습니다(0장 근거 범위).
 
 ## 0. 표기와 전제
 
 | 표기 | 뜻 |
 | --- | --- |
 | **[스키마]** | BE `11ebe5c`의 Flyway 마이그레이션에 실제로 있는 테이블·컬럼·키·CHECK. DB가 강제함 |
-| **[적재기 의무]** | BE `docs/db/price.md`가 "앞으로 만들 ML 적재기가 지켜야 할 계약"으로 적은 규칙. **DB가 강제하지 않으며, 그 적재기는 아직 없음** |
+| **[적재기 의무]** | BE `docs/db/price.md`가 "앞으로 만들 ML 적재기가 지켜야 할 계약"으로 적은 규칙. **DB가 강제하지 않으며, 검토한 ML 저장소(`683c812`)에는 그 적재기 구현이 없음** |
 | **[제안]** | ML 문서(병합 안 된 브랜치 포함)나 마스터 제안서가 내놓은 안. 누구도 승인하지 않음 |
 | **[미결]** | 팀(BE·ML)이 정해야 하는 것. 이 문서는 답을 고르지 않음 |
 | **[관측]** | 이 작업에서 코드·명령으로 직접 확인한 사실(10장) |
@@ -21,20 +22,27 @@
 
 - 병합된 BE 스키마는 **팀이 승인한 확정 계약이 아닙니다.** BE 문서 스스로 "확정 계약이 아니다", 테이블·컬럼·상태 문자열은 "BE 제안이며
   ML과 함께 검토하기 전"이라고 적습니다(`docs/db/price.md` 3~7행). Notion 행의 `결정완료(변경 가능)`도 원문대로 팀 전체 합의나 구현 완료를 뜻하지 않습니다.
-- **존재하지 않는 것:** ML 전용 DB 계정, GRANT, ML 적재기(writer), 서비스 예측 생산자, 스케줄러, BE 가격 API, 공유 DB·EC2, 카탈로그 데이터 행.
-  마이그레이션은 데이터를 넣지 않습니다(`price.md` §3). 권한 표는 문서뿐입니다(`price.md` §7 "GRANT·계정 생성은 범위 밖").
-- ML 코드는 지금 어떤 가격 테이블에도 쓰지 않습니다. `check-db-config --connect`는 `SELECT VERSION()`만 합니다([local-db-integration.md](local-db-integration.md) 3장).
+- **근거 범위:** 이 문서의 근거는 저장소 코드·문서 검토(1장)와 10장의 로컬 명령뿐입니다. 실제 DB 인스턴스·서버·계정 목록은 조회하지 않았습니다.
+  따라서 아래 "없음"은 **검토한 근거가 만들지 않거나 담고 있지 않다**는 뜻이며, 그런 외부 자원이 어디에도 없다는 증명이 아닙니다.
+- **검토한 근거가 만들지 않는 것(배포 실재는 미확인):**
+  - BE 마이그레이션·문서(`11ebe5c`)는 ML 전용 DB 계정·GRANT를 만들지 않습니다(`price.md` §7 "GRANT·계정 생성은 범위 밖"). 권한 표는 문서입니다.
+  - 마이그레이션은 카탈로그 데이터 행을 넣지 않습니다(`price.md` §3). 어떤 DB에 수동으로 넣은 행이 있는지는 확인하지 않았습니다.
+  - 공유 DB·EC2를 만드는 코드·설정은 검토한 두 저장소 변경에 없습니다. 실제 서버 존재 여부는 확인하지 않았습니다.
+  - 검토한 BE 변경(`11ebe5c`, 3개 파일)은 가격 조회 API를 추가하지 않습니다. BE 저장소 나머지 코드는 이 작업에서 살펴보지 않았습니다.
+- **ML 코드 검토 결과(`683c812`):** 가격 테이블에 쓰는 적재기(writer), 서비스 예측 생산자, 스케줄러 구현이 없습니다. ML 코드의 DB 접근은
+  `check-db-config --connect`의 `SELECT VERSION()`뿐이므로([local-db-integration.md](local-db-integration.md) 3장) **기존 오프라인 코드에는 가격 DB 행을 쓰는
+  경로가 없습니다**(코드 검토 기준. 어떤 DB에 다른 경로로 들어간 행이 있는지는 확인하지 않음). 이 문서에서 "ML이 행을 만든다"는 서술은 모두 앞으로 만들 적재기를 가정한 것입니다.
 
 ## 1. 근거
 
 | 근거 | 식별자 | 비고 |
 | --- | --- | --- |
-| BE 병합 commit | `11ebe5c3deec701f2428249dbcad0d351d510d61` (BE PR #15 병합, 2026-12-01 21:50 KST). 작성 시점 BE `origin/dev` HEAD와 같음 | `git -C <BE> show`로 읽기만 함 |
+| BE 병합 commit | `11ebe5c3deec701f2428249dbcad0d351d510d61` (BE PR #15 병합, 2026-12-01 21:50 KST). 작성 시점 BE 로컬 추적 ref `origin/dev`(fetch 안 함)의 HEAD와 같음. 원격 최신 상태는 확인하지 않음 | `git -C <BE> show`로 읽기만 함 |
 | BE 계약 문서 | `docs/db/price.md` blob `3b6b9fdae6234cb224c7e1e2acb420971fabb090` | 아래 `price.md §n`은 이 blob |
 | BE 마이그레이션 | `src/main/resources/db/migration/V202612011700__create_price.sql` blob `661922ade9a109a4f869a9bc7044162e27114601` (Flyway 버전 `202612011700`) | 아래 `SQL:n`은 이 blob의 행 번호 |
 | BE 스키마 테스트 | `src/test/java/com/agrihungry/price/PriceSchemaTest.java` blob `ab6de0296113a4181fe7ebabd7402eacaeed6661` | 이 작업에서 실행하지 않음(Docker·BE 빌드 미사용). 다루는 범위는 `price.md` §9 |
 | ML 저장소 | `683c812` | `docs/*.md`, `src/agrihungry_ml/**`, `config/kamis_sample_catalog.json` |
-| ML 미병합 브랜치 | `origin/feat/SCRUM-65-price-io-contract` = `d3bb416` (`docs/price-db-adapter-mapping.md` 추가). **`dev`에 없음** | BE `price.md`가 이 파일을 근거로 인용함(10~12행, §5.2, §6.2) — 2.4 참고 |
+| ML 미병합 브랜치 | `origin/feat/SCRUM-65-price-io-contract` = `d3bb416` (`docs/price-db-adapter-mapping.md` 추가). **2026-12-02 fetch 시점 `dev`에 없음** | BE `price.md`가 이 파일을 근거로 인용함(10~12행, §5.2, §6.2) — 2.4 참고 |
 | 마스터 제안서 | 저장소 밖 `orchestration/2026-12-01/SCRUM-66-ml-mapping-proposal.md` (ML `8dfaa88` 기준) | 일부 주장이 지금은 낡음 — 9장 |
 | Notion 가격 결정 DB | `collection://428790e5-6418-81df-8ca2-000b1881698d` | 2026-12-02 Notion MCP로 아래 3행만 읽음(수정 없음) |
 | └ SCRUM-65 ① 단위 변경·재수집 쓰기 | `429790e5641881209870f2348588844b`, 상태 **결정완료(변경 가능)**, 마지막 수정 2026-12-01T11:44:08Z | "2026-12-01 사용자 지시로 우선 적용" |
@@ -43,18 +51,18 @@
 
 ## 2. 결정 상태 정리
 
-### 2.1 현재 Notion 결정(변경 가능)과 BE 강제 위치
+### 2.1 Notion 결정(2026-12-02 읽은 시점, 변경 가능)과 BE 강제 위치
 
 | Notion 결정 (SCRUM-65 ①②, 결정완료(변경 가능)) | BE `price.md` §0 | DB가 강제하는가 |
 | --- | --- | --- |
 | 예측값과 null이 아닌 구간: 십진 HALF_UP **소수 넷째 자리**, `DECIMAL(14,4)` | W5 | 일부. 양수·순서만 CHECK(`SQL:207-213`). 반올림·초과 거부는 **[적재기 의무]**. MySQL은 넘치는 소수 자릿수를 오류 없이 반올림하므로 스키마가 정밀도를 지키지 못함(`price.md` §2) |
 | 비유한 값, 원값 0 이하, 반올림 후 0 이하, 범위 초과, 원값 또는 반올림 후 `lower ≤ predicted ≤ upper` 위반은 거부 | W5 | 반올림 후 값의 양수·순서만 CHECK. 나머지는 [적재기 의무] |
 | 거부 시 결과 적재 트랜잭션 롤백, 그 배치는 `SUCCEEDED`가 되지 않음. 정상적인 미생성은 행 없음 | W5, §6.2 | 아니오. [적재기 의무]: 결과 INSERT와 `SUCCEEDED` 전환을 한 트랜잭션에 둠 |
-| 최신 배치 = 같은 지역·품목·간격의 결과가 있는 `SUCCEEDED` 중 `base_date DESC, generated_at DESC, id DESC` | W7, §6.3 | 아니오. 조회 기준(쿼리). 인덱스 `idx_price_prediction_batch_status_base_date_generated_at`(`SQL:182`)만 있음. API 구현 없음 |
+| 최신 배치 = 같은 지역·품목·간격의 결과가 있는 `SUCCEEDED` 중 `base_date DESC, generated_at DESC, id DESC` | W7, §6.3 | 아니오. 조회 기준(쿼리). 인덱스 `idx_price_prediction_batch_status_base_date_generated_at`(`SQL:182`)만 있음. 검토한 BE 변경(`11ebe5c`)에 조회 API 없음 |
 | 새 단위는 BE 카탈로그 관리자가 승인해 새 `itemId`로 등록, ML은 불일치 격리·카탈로그 SELECT만 | W1, §3.2 | 유일 키 `(category_code, product_code, variety_code, grade_code, unit)`(`SQL:57`)만. 권한은 문서 |
 | 같은 입력 재실행 무변경, 실패 → 유효 갱신 허용, 유효(`TRADED`/`MISSING`)를 나중 실패로 덮지 않음 | W2, §5.4 | 아니오. [적재기 의무] |
 | 승인된 정정: 전·후 값·산출 버전·시장 집합·근거를 감사 기록으로 보존 후 실측과 링크를 한 트랜잭션에서 교체 | W3, §5.5 | 아니오. [적재기 의무]. 감사 기록은 DB가 아닌 수집 감사 산출물 |
-| ML DELETE는 `price_daily_actual_market`에만 | W4, §7 | 아니오. 문서뿐(GRANT 없음) |
+| ML DELETE는 `price_daily_actual_market`에만 | W4, §7 | 아니오. 문서뿐(마이그레이션에 GRANT 없음) |
 | 저장 금액은 모두 양수, 0원 유효 가격 없음 | W6 | 예. `ck_price_daily_actual_status`(`SQL:132-136`), `ck_price_prediction_result_amounts_positive`(`SQL:207-210`) |
 
 ### 2.2 여전히 논의 중
@@ -120,7 +128,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | `key` | `region_id`, `item_id` | 3장 조회 |
 | `obs_date` (응답 `yyyy`+`regday`) | `price_date` DATE(KST 달력) | 7장 |
 | `status=TRADED`/`MISSING` | `status` 같은 문자열 | 1:1 |
-| (생산자 없음) | `status=COLLECTION_FAILED` + `collection_ref` 필수 | 6.1 |
+| (ML 코드에 생산 경로 없음) | `status=COLLECTION_FAILED` + `collection_ref` 필수 | 6.1 |
 | `price: Fraction` 정확 중앙값 | `price DECIMAL(14,4)`, 반올림 없이 정확해야 함 | **[적재기 의무]** 정확성 확인 후 쓰기(`price.md` §2). 현재 입력(양의 정수 중앙값)은 소수 첫째 자리 이하 |
 | `valid_market_count` | 같음 | `len(markets)`와 같아야 함, 링크 행 수 일치는 [적재기 의무](`price.md` §5.3) |
 | `dash_count` | `missing_market_count` | 이름만 다름. BE는 `-` 시장 수만 뜻함 — `EMPTY`·`NULL` 가격은 대응 없음(6.2) |
@@ -132,7 +140,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 
 ## 5. 예측 `price_prediction_batch` / `price_prediction_result`
 
-현재 ML에는 **서비스 예측 생산자가 없습니다.** `backtest`의 예측(`dict[str, float | None]`)은 사후 검증용이며 배치·모델 버전·생성 시각 개념이 없습니다.
+검토한 ML 코드(`683c812`)에는 **서비스 예측 생산자가 없습니다.** `backtest`의 예측(`dict[str, float | None]`)은 사후 검증용이며 배치·모델 버전·생성 시각 개념이 없습니다.
 
 | 개념 | BE [스키마] | ML 현재 | 상태 |
 | --- | --- | --- | --- |
@@ -153,10 +161,10 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 ### 6.1 원천 기록 추적성 (source-record traceability)
 
 - **[스키마]** 시장 단위 원천 관측(L1) 테이블이 없습니다(`SQL:13` 범위 밖, `price.md` §8 #8). 실측 행에서 원천으로 가는 연결은 선택 컬럼 `collection_ref` 하나(VARCHAR(128))뿐이며
-  `TRADED`/`MISSING`에서는 NULL이어도 됩니다. 수집 실행 기록 테이블도 없습니다(#5).
+  `TRADED`/`MISSING`에서는 NULL이어도 됩니다. 이 마이그레이션에는 수집 실행 기록 테이블도 없습니다(#5).
 - **ML 현재:** `market_observations.csv`는 `query_id`·`source_artifact`·`source_row_indexes`를 가집니다(`kamis_quality.py:331`). 그러나 `DailyAggregate`는 이 출처를 **버리므로**
   대표값 한 건이 어느 원본 파일·행에서 왔는지 집계 결과만으로는 알 수 없습니다. 원천 근거는 시도 단위 manifest·`checkpoint.json` 파일에 있고 단일 실행 ID가 없습니다.
-- **결과:** DB만 보면 `TRADED` 값의 원천 파일을 찾을 수 없습니다. 정정 감사 기록(W3)의 `evidence`(collection_ref + SHA-256)는 그 연결을 **정정 시에만** 남깁니다.
+- **결과:** 이 스키마대로 적재되면 DB 행만으로는 `TRADED` 값의 원천 파일을 찾을 수 없습니다(설계상 한계. ML 코드에는 적재 경로가 없음 — 0장). 정정 감사 기록(W3)의 `evidence`(collection_ref + SHA-256)는 그 연결을 **정정 시에만** 남깁니다.
 - **[미결]:** `collection_ref` 형식과 필수 여부, 한 실측이 여러 원본(중복 접힘·재수집)에서 왔을 때의 표현, L1 저장 여부.
 
 ### 6.2 가격 정규화와 BE 서술의 불일치
@@ -164,15 +172,17 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 - **[관측]** `kamis_quality.parse_price`(`kamis_quality.py:61`, `:81`)는 `"0"`과 `"1,234.5"`를 `VALID`로 받습니다. `disposition`은 그 행을 `OBSERVATION` 후보로 둡니다.
   0·비정수 가격을 거르는 곳은 집계 단계(`region_daily.py:165`, `:169`)이며, **격리가 아니라 `AggregationError`로 전체 집계를 멈춥니다.**
 - 따라서 BE `price.md` §5.2의 "ML 정규화는 양의 정수 가격만 유효(VALID)로 통과"와 마스터 제안서 7장의 "0 이하·비숫자는 격리(현재 구현)"는 **현재 코드와 다릅니다.**
-  결과적으로 0원·소수 가격이 DB로 가지는 않지만(집계가 멈추므로) 한 행 때문에 배치 전체가 멈춥니다. 원천 0원을 다른 상태로 표현할지는 **[미결]**(`price.md` §5.2).
+  현재 ML 코드에는 DB 적재 경로가 없으므로(0장) 이 차이가 DB 행을 만든 적은 없습니다. 앞으로 적재기가 집계 결과만 입력으로 받는다면
+  0원·소수 가격은 집계를 통과하지 못해 DB로 가지 않겠지만, 한 행 때문에 그 집계 실행 전체가 멈춥니다. 원천 0원을 다른 상태로 표현할지는 **[미결]**(`price.md` §5.2).
 - 원천 가격 `""`(EMPTY)·JSON null(NULL)은 `NULL_PRICE` disposition이지만 집계는 `DASH`만 받아 멈춥니다(`region_daily.py:54`). BE `missing_market_count`는 `-` 시장 수로 정의돼 있어
   EMPTY·NULL의 대응이 없습니다. **[미결]**.
 
 ### 6.3 시장 정체성
 
-- 공식 코드 확인 권한: BE에는 공식 시장 코드표 테이블이 없고 `CONFIRMED` 판정은 ML 카탈로그 JSON의 **지역 + 이름 정확 일치**(`kamis_catalog.py:62`)로만 생깁니다.
-  ML 계정이 `price_source_market`에 `CONFIRMED` 행을 INSERT하는 구조(§7 제안 권한)이므로 시장 코드의 기준 원본이 ML 파일이 됩니다. 이것이 의도인지 **[미결]**.
-- 원천 시장 이름이 바뀌면 ML은 기존 `CONFIRMED`로 가지 않고 새 `UNKNOWN` 행을 만듭니다. 병합 금지와는 맞지만 검토 기록 절차·위치가 없습니다(#7).
+- 공식 코드 확인 권한: BE 마이그레이션(`11ebe5c`)에는 공식 시장 코드표 테이블이 없고, ML 쪽 `OFFICIAL_TABLE` 판정은 ML 카탈로그 JSON의 **지역 + 이름 정확 일치**(`kamis_catalog.py:62`)로만 생깁니다.
+  §7 제안 권한대로 ML 계정이 `price_source_market`에 `CONFIRMED` 행을 INSERT하게 되면 시장 코드의 기준 원본이 ML 파일이 됩니다(검토한 근거에는 그런 적재기·계정 생성이 없음). 이것이 의도인지 **[미결]**.
+- 원천 시장 이름이 바뀌면 ML 정규화는 그 시장을 기존 코드로 잇지 않고 `UNKNOWN`으로 분류합니다(오프라인 CSV 산출). 적재기가 이를 그대로 옮기면 새 `UNKNOWN` 행이 생길 것입니다.
+  병합 금지와는 맞지만 검토 기록 절차·위치가 없습니다(#7).
 - 같은 이름이 여러 지역에 있는 경우(표본: `E-유통`, `중앙`, `C-유통`)는 스키마가 지역 포함 키로 구분하므로 충돌 없음 **[스키마]**.
 - ML 카탈로그 시장 코드 `^\d{7}$`(`kamis_catalog.py:40`) ⊂ BE VARCHAR(10). 시장명 100자 초과는 BE에 들어가지 않으며 자르지 않고 중단하는 것이 **[제안]**.
 
@@ -186,7 +196,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 3. **`price_item` 유일 키에 원천·가격 유형·kg 환산 여부가 없습니다.** BE `price.md` §3.2는 "kg 환산 계열은 단위 문자열이 달라 다른 item이 된다"고 적지만,
    본래 단위가 `1kg`인 품목(표본의 양파 `200/245/00/04`, 단위 `1kg`)은 `p_convert_kg_yn=Y`여도 단위 문자열이 `1kg`일 수 있어 **같은 키로 충돌할 수 있습니다**([관측]은 아님 — 환산 응답은 수집하지 않았음).
    도매·다른 원천을 추가할 때도 같은 문제가 생깁니다. 현재는 ML이 `N`·소매만 적재한다는 전제로만 막힙니다 **[미결]**.
-4. 승인 전 새 단위로 관측된 날짜는 어느 `itemId`에도 행이 없습니다(격리, `COLLECTION_FAILED` 아님). 승인 후 보존된 원본(L0)에서 재도출할 수 있지만 그 절차는 정해지지 않았습니다 **[미결]**.
+4. 승인 전 새 단위로 관측된 날짜는 ML에서 격리되어 집계에 들어가지 않으므로, 적재기가 집계만 옮긴다면 어느 `itemId`에도 행이 생기지 않습니다(`COLLECTION_FAILED`도 아님). 승인 후 보존된 원본(L0)에서 재도출할 수 있지만 그 절차는 정해지지 않았습니다 **[미결]**.
 5. `price_daily_actual`·`price_prediction_result` 키에는 `item_id`가 들어가므로 두 item의 실측·예측 자체는 DB에서 충돌하지 않습니다 **[스키마]**. API에서 두 시계열을 어떻게 잇거나 나눌지는 FE·BE 몫 **[미결]**.
 
 ### 6.5 지역·품목 제공 여부
@@ -215,7 +225,8 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | `flyway_schema_history` | SELECT | 스키마 가드용 BE 제안 |
 | 전역 | DDL·GRANT OPTION·FILE 없음 | Notion 방향 |
 
-**계정·GRANT는 하나도 만들어지지 않았습니다.** 현재 로컬은 compose 계정 하나가 Flyway·앱을 겸해 권한 분리가 강제되지 않습니다(`price.md` §7 끝). 계정 이름 **[미결]**(#1).
+**검토한 BE 마이그레이션·문서와 ML 저장소는 ML 계정·GRANT를 만들지 않습니다.** 실제 DB 인스턴스에 그런 계정이 있는지는 조회하지 않았습니다.
+`price.md` §7 끝(`11ebe5c` 시점 서술)은 로컬 compose 계정 하나가 Flyway·앱을 겸해 권한 분리가 강제되지 않는다고 적습니다. 어느 PC에서도 이 작업이 확인하지는 않았습니다. 계정 이름 **[미결]**(#1).
 
 ## 7. KST 날짜·시각
 
@@ -250,11 +261,11 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | T2: 결과 전체 INSERT + `SUCCEEDED`·`generated_at` UPDATE를 한 트랜잭션 | §6.1, §6.2 | 결과와 공개 전환의 원자성은 W5 결정의 요구 |
 | W5 거부 → T2 롤백, `SUCCEEDED` 불가. 이후 `FAILED` 표시는 별도 트랜잭션(가능할 때) | §6.2 | 결정 + [적재기 의무] |
 | 남은 `RUNNING`, 같은 `batch_key` 재시도, `SUCCEEDED` 되돌림 금지 | §8 #16 | **[미결]** |
-| 재생성·백필은 새 배치, 이전 배치·결과 보존(결과 UPDATE·DELETE 권한 없음, 결과 있는 배치 삭제는 FK가 거부) | §6.1, `SQL:200` | [스키마] 일부 + 권한 문서 |
+| 재생성·백필은 새 배치, 이전 배치·결과 보존(§7 제안 권한에 결과 UPDATE·DELETE 없음, 결과 있는 배치 삭제는 FK가 거부) | §6.1, `SQL:200` | [스키마] 일부 + 권한 문서 |
 
 ## 9. 낡은 주장 바로잡기
 
-| 낡은 주장 | 위치 | 현재 사실 |
+| 낡은 주장 | 위치 | 2026-12-02 확인한 근거 |
 | --- | --- | --- |
 | BE 저장소에 가격·수집·예측 마이그레이션이 없다 / BE 추적 스키마 6개뿐 | ML [local-db-integration.md](local-db-integration.md) 2·3·5장, [price-data-contract.md](price-data-contract.md) 6·8장, 마스터 제안서 1장(BE `34025cf` 기준) | BE `dev` `11ebe5c`에 `V202612011700__create_price.sql`(7개 테이블) 병합됨. **확정 계약은 아님**(0장) |
 | 예측 저장은 고정 소수 **2자리** HALF_UP | 마스터 제안서 7장 [ML 제안] | Notion SCRUM-65 ② 결정완료(변경 가능): **소수 4자리** HALF_UP, `DECIMAL(14,4)`, BE W5 |
@@ -287,7 +298,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | R7 | `price_item` 키에 원천·가격 유형·kg 환산 없음(본래 `1kg` 품목 충돌 가능) | 6.4 | BE·ML |
 | R8 | 지역 × 품목 제공 여부 표현, `active=false` 의미 | 6.5 | BE·ML (#17, W30) |
 | R9 | `COLLECTION_FAILED` 생성 근거·날짜 펼침·`calc_rule_version` 값·근거 재기록 | 6.6 | BE·ML (#4, #18) |
-| R10 | ML 계정·GRANT 실제 생성(현재 없음), 계정 이름 | 6.7 | BE (#1) |
+| R10 | ML 계정·GRANT 실제 생성(검토한 근거는 만들지 않음, 실제 DB는 미확인), 계정 이름 | 6.7 | BE (#1) |
 | R11 | KST 벽시계 시계 함수, manifest 시각 변환 | 7 | ML 구현 |
 | R12 | 예측: `batch_key`·`model_version` 규칙, `prediction_interval` 값과 horizon, `RUNNING`·재시도, 정보 마감 시점 저장, 대상일·기준일 관계 | 5, 8.2 | ML·팀 (#3, #9, #10, #16, D24) |
 | R13 | 정정 승인자 역할, 정정 기록 형식 | 8.1 | 팀 (#19) |
