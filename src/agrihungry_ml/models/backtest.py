@@ -48,6 +48,11 @@ from agrihungry_ml.models.baselines import (
     SeasonalNaive,
     SeriesHistory,
 )
+from agrihungry_ml.models.validation_coverage import (
+    scored_by_series,
+    series_coverage,
+    train_window_start,
+)
 from agrihungry_ml.preprocessing.region_daily import (
     RULE_VERSION,
     STATUS_MISSING,
@@ -265,17 +270,32 @@ def fit_mean_reversion(
     horizons: Sequence[int],
     lag: int,
     label_cutoff: date,
+    train_start: date | None = None,
 ) -> list[Task]:
     """Fit ``model`` on targets ``<= label_cutoff`` only; return the training tasks used.
 
     Every label (any region) and every feature (cut off at ``target - h - lag``) is on or
     before ``label_cutoff``, so the fit cannot see anything unavailable at an origin
     ``>= label_cutoff + lag``.
+
+    With ``train_start`` (the declared window start) the fit is capped to
+    ``[train_start, label_cutoff]``: observations before ``train_start`` are dropped for both
+    labels **and** feature histories, so older records cannot change the fitted parameters.
+    Consequence (deliberate): training targets in the first weeks of the window have a shorter
+    feature history (persistence <= 7 days stale, rolling >= 3 obs in 28 days) and may yield no
+    sample. ``histories`` is ignored in that case (rebuilt from the capped series).
     """
-    first = min(a.obs_date for v in series.values() for a in v)
+    if train_start is None:
+        first = min(a.obs_date for v in series.values() for a in v)
+    else:
+        first = train_start
+        series = {k: [a for a in v if a.obs_date >= train_start] for k, v in series.items()}
+        histories = {k: SeriesHistory(v) for k, v in series.items()}
     train_tasks = make_tasks(series, horizons, lag, first, label_cutoff, date.min)
     if any(t.target > label_cutoff or t.cutoff >= t.target for t in train_tasks):
         raise AssertionError("TRAIN_LABEL_AFTER_FIT_LABEL_CUTOFF")
+    if train_start is not None and any(t.target < train_start for t in train_tasks):
+        raise AssertionError("TRAIN_LABEL_BEFORE_TRAIN_WINDOW")
     samples: dict[tuple[str, int], list[tuple[float, float]]] = defaultdict(list)
     for t in train_tasks:
         feats = model.features(histories[t.key].until(t.cutoff), t.target)
@@ -303,9 +323,12 @@ def run_backtest(
 
     test_start = train_end + timedelta(days=1)
     label_cutoff = fit_label_cutoff(test_start, lag)
+    train_start = train_window_start(train_end)
 
-    # --- fit on labels available at the first test origin only ---------------------------
-    train_tasks = fit_mean_reversion(reversion, series, histories, horizons, lag, label_cutoff)
+    # --- fit on the declared 3-year window, labels available at the first test origin ------
+    train_tasks = fit_mean_reversion(
+        reversion, series, histories, horizons, lag, label_cutoff, train_start
+    )
 
     # --- evaluate ---------------------------------------------------------------------
     tasks = make_tasks(series, horizons, lag, test_start, test_end, test_start)
@@ -332,6 +355,7 @@ def run_backtest(
 
     results: dict[str, dict[str, Any]] = {}
     better: dict[tuple[str, int], set[str]] = {}
+    common_all: set[int] = set()
     for (group, h), idx in sorted(cells.items()):
         cell: dict[str, Any] = {"targets": len(idx), "models": {}}
         for m in names:
@@ -344,6 +368,7 @@ def run_backtest(
                 "wape_own": wape(own),  # type: ignore[arg-type]
             }
         common = [i for i in idx if all(preds[i][m] is not None for m in names)]
+        common_all.update(common)
         stable = []
         for i in common:
             last = histories[tasks[i].key].until(tasks[i].cutoff).last()
@@ -377,13 +402,76 @@ def run_backtest(
         "lag_days": lag,
         "test_start": test_start.isoformat(),
         "fit_label_cutoff": label_cutoff.isoformat(),
+        "fit_train_window": [train_start.isoformat(), label_cutoff.isoformat()],
         "train_targets": len(train_tasks),
         "test_tasks": len(tasks),
+        "leakage_checks": leakage_checks(train_tasks, tasks, label_cutoff, test_start, train_start),
+        "test_window_by_horizon": validation_window_by_horizon(
+            tasks, horizons, test_start, test_end
+        ),
+        "scored_by_series": scored_by_series(
+            sorted(series), horizons, [(t.key, t.horizon) for t in tasks], common_all
+        ),
         "models": names,
         "fitted_mean_reversion": fitted,
         "results": results,
         "summary_groups_better_than_persistence": _summary(results, names, horizons, better),
     }
+
+
+def leakage_checks(
+    train_tasks: list[Task],
+    tasks: list[Task],
+    label_cutoff: date,
+    test_start: date,
+    train_start: date | None = None,
+) -> dict[str, Any]:
+    """Recorded (not only asserted) temporal boundaries of one run.
+
+    ``ok`` is True iff every fit label is ``<= fit_label_cutoff`` (and ``>= train_start`` when
+    given), every test information cutoff is ``>= fit_label_cutoff``, every test origin is
+    ``>= test_start`` and every task's information cutoff is strictly before its target.
+    """
+    train_min = min((t.target for t in train_tasks), default=None)
+    train_max = max((t.target for t in train_tasks), default=None)
+    cut_min = min((t.cutoff for t in tasks), default=None)
+    origin_min = min((t.base for t in tasks), default=None)
+    before = all(t.cutoff < t.target for t in train_tasks + tasks)
+    ok = (
+        before
+        and (train_max is None or train_max <= label_cutoff)
+        and (train_min is None or train_start is None or train_min >= train_start)
+        and (cut_min is None or cut_min >= label_cutoff)
+        and (origin_min is None or origin_min >= test_start)
+    )
+    return {
+        "min_fit_label_date": None if train_min is None else train_min.isoformat(),
+        "max_fit_label_date": None if train_max is None else train_max.isoformat(),
+        "min_test_information_cutoff": None if cut_min is None else cut_min.isoformat(),
+        "min_test_origin": None if origin_min is None else origin_min.isoformat(),
+        "all_information_cutoffs_before_target": before,
+        "ok": ok,
+    }
+
+
+def validation_window_by_horizon(
+    tasks: list[Task], horizons: Sequence[int], test_start: date, test_end: date
+) -> dict[str, Any]:
+    """Effective validation window per horizon: origins must be ``>= test_start``, so the
+    earliest possible target is ``test_start + h``; scored = observed TRADED targets only."""
+    out: dict[str, Any] = {}
+    for h in horizons:
+        ts = [t.target for t in tasks if t.horizon == h]
+        out[str(h)] = {
+            "possible_targets": [
+                (test_start + timedelta(days=h)).isoformat(),
+                test_end.isoformat(),
+            ],
+            "first_scored_target": min(ts).isoformat() if ts else None,
+            "last_scored_target": max(ts).isoformat() if ts else None,
+            "scored_targets": len(ts),
+        }
+    return out
 
 
 def _cohort_metrics(
@@ -514,10 +602,14 @@ def run_experiment(
             "availability_assumption": "observation of day d usable from base date d+lag "
             "(date-level, inclusive; historical replay assumption; actual publication/revision "
             "times unknown)",
-            "split": f"train period ends {train_end.isoformat()}; test targets and origins in "
+            "split": f"train period {train_window_start(train_end).isoformat()} to "
+            f"{train_end.isoformat()} (3 calendar years); test targets and origins in "
             f"[{test_start.isoformat()}, {test_end.isoformat()}]; fitted model uses only "
             f"targets <= {test_start.isoformat()} - lag (labels available at the first test "
-            "origin), see runs[].fit_label_cutoff",
+            "origin) and no observation before the train period start (labels and features), "
+            "see runs[].fit_train_window; baseline forecasts read history up to each cutoff "
+            "(not capped; with these windows they never reach before the train period start "
+            "except a stale last value that persistence rejects)",
             "horizons_days": list(horizons),
             "primary_lag_days": lags[0],
             "models": {
@@ -527,13 +619,14 @@ def run_experiment(
                 "rolling_median_28d": "median of the same window, >=3 obs",
                 "seasonal_naive_52w": "observed aggregate nearest target-364d within +-3 days",
                 "mean_reversion_fitted": "last*exp(a+b*log(last/rolling_mean_28d)), OLS per item "
-                "group+horizon (regions pooled), fit once on targets <= fit_label_cutoff, "
-                ">=30 samples",
+                "group+horizon (regions pooled), fit once on targets in fit_train_window "
+                "(features also from that window only), >=30 samples",
             },
         },
         "metric_definitions": METRIC_DEFINITIONS,
         "data": data_summary(series),
         "test_period_days": {g: dict(sorted(c.items())) for g, c in sorted(test_days.items())},
+        "series_coverage": series_coverage(series, train_end=train_end, test_end=test_end),
         "runs": runs,
     }
 
@@ -595,6 +688,8 @@ def render_markdown(result: dict[str, Any]) -> str:
         "MAE in KRW per item unit; never pooled across units.",
         "",
     ]
+    if "series_coverage" in result:
+        lines += _coverage_table(result)
     for run in result["runs"]:
         lag = run["lag_days"]
         names = run["models"]
@@ -605,6 +700,44 @@ def render_markdown(result: dict[str, Any]) -> str:
             f"{run['train_targets']} training tasks.",
             "",
         ]
+        if "fit_train_window" in run:
+            lines += [
+                f"Fit window (labels and features): {run['fit_train_window'][0]} – "
+                f"{run['fit_train_window'][1]}; older observations are not used by the fit.",
+                "",
+            ]
+        if "leakage_checks" in run:
+            lc = run["leakage_checks"]
+            lines += [
+                f"Leakage boundaries: max fit label {lc['max_fit_label_date']}, "
+                f"min test information cutoff {lc['min_test_information_cutoff']}, "
+                f"min test origin {lc['min_test_origin']}, all cutoffs before target "
+                f"{lc['all_information_cutoffs_before_target']} -> ok {lc['ok']}.",
+                "",
+                "| h | possible targets | first / last scored | scored |",
+                "| --- | --- | --- | --- |",
+            ]
+            for h, w in run["test_window_by_horizon"].items():
+                lines.append(
+                    f"| {h} | {w['possible_targets'][0]} – {w['possible_targets'][1]} | "
+                    f"{w['first_scored_target'] or '—'} / {w['last_scored_target'] or '—'} | "
+                    f"{w['scored_targets']} |"
+                )
+            lines.append("")
+            hs = list(run["test_window_by_horizon"])
+            lines += [
+                "Per combination: test targets / common scoring set n, by horizon.",
+                "",
+                "| combination | " + " | ".join(f"h{h}" for h in hs) + " |",
+                "| --- |" + " --- |" * len(hs),
+            ]
+            for label, by_h in run["scored_by_series"].items():
+                lines.append(
+                    f"| {label} | "
+                    + " | ".join(f"{by_h[h]['targets']} / {by_h[h]['common_n']}" for h in hs)
+                    + " |"
+                )
+            lines.append("")
         lines += ["Groups (item units) where model MAE < persistence on the common cohort:", ""]
         lines += ["| h | " + " | ".join(SHORT[m] for m in names if m != BASELINE) + " |"]
         lines += ["| --- |" + " --- |" * (len(names) - 1)]
@@ -643,6 +776,37 @@ def render_markdown(result: dict[str, Any]) -> str:
             lines.append("")
             lines += _wape_table(by_h, names)
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _coverage_table(result: dict[str, Any]) -> list[str]:
+    cov = result["series_coverage"]
+    years = " / ".join(f"{s}–{e}" for s, e in cov["train_year_windows"])
+    lines = [
+        "## per-combination split coverage",
+        "",
+        f"Train years: {years}. Test: {cov['test_window'][0]}–{cov['test_window'][1]}. "
+        "Observed TRADED days; MISSING = every market '-'. "
+        f"Window presence counts: {cov['window_presence_counts']}. "
+        f"Window presence is {cov['window_presence_note']}. "
+        "'before window' = observations older than the train window, not used by the fit.",
+        "",
+        "| combination | train days by year | train / test days | test missing | "
+        "test months | max gap train / test | before window | window presence |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for label, c in cov["combinations"].items():
+        months = ",".join(str(m) for m in c["test_months_observed"]) or "—"
+        support = c["window_presence"]
+        if c["empty_windows"]:
+            support += " (empty: " + ",".join(c["empty_windows"]) + ")"
+        lines.append(
+            f"| {label} | {'/'.join(str(n) for n in c['train_traded_days_by_year'])} | "
+            f"{c['train_traded_days']} / {c['test_traded_days']} | {c['test_missing_days']} | "
+            f"{months} | {c['train_max_gap_days'] or '—'} / {c['test_max_gap_days'] or '—'} | "
+            f"{c['traded_days_before_train_window']} | {support} |"
+        )
+    lines.append("")
+    return lines
 
 
 def _fmt_wape(w: dict[str, Any]) -> str:

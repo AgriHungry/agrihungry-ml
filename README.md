@@ -132,6 +132,8 @@ uv run agrihungry-ml baseline-compare --snapshot-dir data/processed/frozen/scrum
 - 지표: 품목·단위별 MAE(원)와 `WAPE_V1` = sum(|예측−실측|)/sum(|실측|)(비율, 소수 4자리; Markdown은 %). 공통 cohort(`wape_common`)와
   모델 자체 coverage(`wape_own`)를 n과 함께 따로 보고하며, 빈 표본·0 분모는 `null`과 이유(`EMPTY_SAMPLE`/`ZERO_DENOMINATOR`)로 남깁니다.
 - 설계·결과·한계: [docs/scrum68-baseline-comparison.md](docs/scrum68-baseline-comparison.md). 최종 모델 선택이 아닙니다.
+- 조합(지역×품목×단위)별 분할 coverage(`series_coverage`), 조합별 타깃·공통 채점 n(`runs[].scored_by_series`),
+  기록된 누수 경계(`runs[].leakage_checks`)와 horizon별 실제 검증 창도 함께 씁니다: [docs/scrum67-time-series-validation.md](docs/scrum67-time-series-validation.md).
 
 ### 로컬 MySQL 설정 점검 (기본: 연결하지 않음) / 읽기 전용 연결 점검 (`--connect`)
 
