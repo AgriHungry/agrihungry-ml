@@ -331,6 +331,7 @@ def run_backtest(
         cells[(item_group(t.key), t.horizon)].append(i)
 
     results: dict[str, dict[str, Any]] = {}
+    better: dict[tuple[str, int], set[str]] = {}
     for (group, h), idx in sorted(cells.items()):
         cell: dict[str, Any] = {"targets": len(idx), "models": {}}
         for m in names:
@@ -349,6 +350,7 @@ def run_backtest(
             if last is not None and last[2] == tasks[i].actual_markets:
                 stable.append(i)
         cell["common"] = _cohort_metrics(common, tasks, preds, names)
+        better[(group, h)] = models_beating_baseline(common, tasks, preds, names)
         stable_set = set(stable)
         for label, subset in (
             ("common_stable_markets", stable),
@@ -380,7 +382,7 @@ def run_backtest(
         "models": names,
         "fitted_mean_reversion": fitted,
         "results": results,
-        "summary_groups_better_than_persistence": _summary(results, names, horizons),
+        "summary_groups_better_than_persistence": _summary(results, names, horizons, better),
     }
 
 
@@ -418,24 +420,49 @@ def _cohort_metrics(
     return out
 
 
-def _summary(results: dict[str, Any], names: list[str], horizons: Sequence[int]) -> dict[str, Any]:
-    """Unit-free summary: count of item groups where a model beats persistence (common cohort)."""
+def models_beating_baseline(
+    idx: list[int], tasks: list[Task], preds: list[dict[str, float | None]], names: list[str]
+) -> set[str]:
+    """Models whose **unrounded** common-cohort MAE is strictly below persistence's.
+
+    The reported ``rel_mae_vs_persistence`` is rounded to 2 decimals, so it must not decide
+    "better": a true ratio of 0.9951 shows as 1.00 while 0.9949 shows as 0.99.
+    """
+    if not idx:
+        return set()
+    base = fmean(abs(preds[i][BASELINE] - tasks[i].actual) for i in idx)  # type: ignore[operator]
+    return {
+        m
+        for m in names
+        if m != BASELINE and fmean(abs(preds[i][m] - tasks[i].actual) for i in idx) < base  # type: ignore[operator]
+    }
+
+
+def _summary(
+    results: dict[str, Any],
+    names: list[str],
+    horizons: Sequence[int],
+    better: dict[tuple[str, int], set[str]],
+) -> dict[str, Any]:
+    """Unit-free summary: count of item groups where a model beats persistence (common cohort).
+
+    "Beats" compares unrounded MAEs (``better``), never the rounded reported ratio.
+    """
     out: dict[str, Any] = {}
     for h in horizons:
         per_model: dict[str, str] = {}
         for m in names:
             if m == BASELINE:
                 continue
-            better = compared = 0
-            for group in results.values():
-                cell = group.get(str(h))
+            n_better = compared = 0
+            for group, by_h in results.items():
+                cell = by_h.get(str(h))
                 if not cell or not cell["common"]["n"]:
                     continue
                 compared += 1
-                rel = cell["common"]["models"][m]["rel_mae_vs_persistence"]
-                if rel is not None and rel < 1:
-                    better += 1
-            per_model[m] = f"{better}/{compared}"
+                if m in better[(group, h)]:
+                    n_better += 1
+            per_model[m] = f"{n_better}/{compared}"
         out[str(h)] = per_model
     return out
 

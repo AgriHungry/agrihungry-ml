@@ -32,3 +32,9 @@ v1과 같고, 지표 `WAPE_V1`만 추가했습니다. 해석·한계는 [`docs/s
 다시 만들었습니다. 이전 JSON(`9cdf6227…`, 커밋 `f24ff52`)과 비교하면 분모 293개가 정수 → 실수로 바뀌었고 그중 80개는 .5원이 숨어 있었습니다
 (모두 이전 값 = 새 값의 반올림). `metric_definitions.wape.denominator` 키가 새로 생겼고, **나머지 값(비율·MAE·coverage·계수·승패)은 모두 같으며 Markdown은 바이트 동일**합니다.
 다른 출력 폴더로 두 번 돌려 JSON·Markdown 해시가 같았고, 표본 체크섬은 실행 전후 같았습니다.
+
+## 이후 수정 (2026-12-01, SCRUM-68 교차 검토)
+
+이 폴더의 산출물은 그대로 둡니다. 교차 검토에서 품목 요약(`summary_groups_better_than_persistence`)이 반올림한 비율로 "나음"을 판정한
+오류를 고쳤고, 수정 코드로 같은 표본·기본 인자를 다시 돌리면 JSON 값 하나만 바뀝니다: lag 1, h=28, `rolling_median_28d` `1/2 → 2/2`
+(양파 실제 비율 ≈ 0.995, 개선 근거 아님). 상세는 [`docs/scrum68-cross-review.md`](../../scrum68-cross-review.md) 3.4.
