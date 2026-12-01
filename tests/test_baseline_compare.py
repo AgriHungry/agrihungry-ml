@@ -14,6 +14,7 @@ import pytest
 
 from agrihungry_ml.cli import main
 from agrihungry_ml.models import backtest as bt
+from agrihungry_ml.models import validation_coverage as vc
 from agrihungry_ml.models.baselines import (
     MeanReversion,
     Persistence,
@@ -854,3 +855,232 @@ def test_summary_empty_cohort_is_not_compared() -> None:
     assert bt._summary(results, names, [28], {("g", 28): set()}) == {
         "28": {"rolling_median_28d": "0/0"}
     }
+
+
+# --- per-combination split coverage and recorded leakage boundaries (SCRUM-67) -------------
+
+
+def test_train_year_windows_are_anniversaries_ending_at_train_end() -> None:
+    assert vc.train_year_windows(date(2025, 11, 29)) == [
+        (date(2022, 11, 30), date(2023, 11, 29)),
+        (date(2023, 11, 30), date(2024, 11, 29)),
+        (date(2024, 11, 30), date(2025, 11, 29)),
+    ]
+    # Feb 29 train end: earlier anniversaries fall back to Feb 28
+    leap = vc.train_year_windows(date(2024, 2, 29))
+    assert leap[0] == (date(2021, 3, 1), date(2022, 2, 28))
+    assert leap[-1] == (date(2023, 3, 1), date(2024, 2, 29))
+
+
+def _coverage_rows() -> list[dict[str, str]]:
+    return [
+        row("2021-06-30", 900),  # before the 3-year window
+        row("2021-07-01", 1000),  # train year 1
+        row("2022-07-01", 1100),  # train year 2
+        row("2023-07-01", 1200),  # train year 3
+        row("2024-07-01", 1300),  # test
+        row("2024-07-03", None),  # test, MISSING (all markets '-')
+        row("2024-07-05", 1310),  # test
+        row("2023-08-01", 1500, country="3511"),  # train year 3 only
+        row("2024-08-01", 1600, country="3511"),
+        row("2023-10-02", 3000, item="cabbage"),  # train only, no test season
+    ]
+
+
+def test_series_coverage_per_combination_counts_and_support() -> None:
+    cov = vc.series_coverage(
+        aggregate(_coverage_rows()), train_end=date(2024, 6, 30), test_end=date(2025, 6, 30)
+    )
+    assert cov["train_year_windows"][0] == ["2021-07-01", "2022-06-30"]
+    assert cov["test_window"] == ["2024-07-01", "2025-06-30"]
+    combos = cov["combinations"]
+    assert len(combos) == 3  # region x item identity x unit, never pooled
+    onion = next(c for k, c in combos.items() if k.startswith("onion/3311/"))
+    assert onion["train_traded_days_by_year"] == [1, 1, 1]
+    assert onion["traded_days_before_train_window"] == 1
+    assert (onion["train_traded_days"], onion["test_traded_days"]) == (3, 2)
+    assert onion["test_missing_days"] == 1 and onion["train_missing_days"] == 0
+    assert onion["test_months_observed"] == [7]
+    assert (onion["train_max_gap_days"], onion["test_max_gap_days"]) == (365, 4)
+    # one observation per window is enough for this descriptive label (not eligibility)
+    assert onion["window_presence"] == vc.PRESENCE_ALL and onion["empty_windows"] == []
+    assert "not an eligibility" in cov["window_presence_note"]
+    short = next(c for k, c in combos.items() if k.startswith("onion/3511/"))
+    assert short["window_presence"] == vc.PRESENCE_GAP
+    assert short["empty_windows"] == ["train_year_1", "train_year_2"]
+    assert short["train_max_gap_days"] is None  # one training observation
+    cab = next(c for k, c in combos.items() if k.startswith("cabbage/"))
+    assert cab["empty_windows"] == ["train_year_1", "train_year_2", "test"]
+    assert cab["test_months_observed"] == [] and cab["test_max_gap_days"] is None
+    assert cov["window_presence_counts"] == {vc.PRESENCE_ALL: 1, vc.PRESENCE_GAP: 2}
+    with pytest.raises(ValueError):
+        vc.series_coverage({}, train_end=date(2024, 6, 30), test_end=date(2024, 6, 30))
+
+
+@pytest.mark.parametrize("lag", [1, 3])
+def test_run_records_leakage_boundaries_windows_and_per_series_scoring(lag: int) -> None:
+    series = aggregate(_synthetic_rows())
+    horizons = (1, 7, 28)
+    train_end, test_end = date(2024, 6, 30), date(2024, 12, 31)
+    result = bt.run_backtest(
+        series, train_end=train_end, test_end=test_end, horizons=horizons, lag=lag
+    )
+    lc = result["leakage_checks"]
+    assert lc["ok"] is True and lc["all_information_cutoffs_before_target"] is True
+    assert lc["max_fit_label_date"] <= result["fit_label_cutoff"]
+    assert lc["min_test_information_cutoff"] >= result["fit_label_cutoff"]
+    assert lc["min_test_origin"] >= result["test_start"]
+    test_start = train_end + timedelta(days=1)
+    by_series = result["scored_by_series"]
+    assert set(by_series) == {k.label() for k in series}  # every combination, explicit zeros
+    for h in horizons:
+        w = result["test_window_by_horizon"][str(h)]
+        assert w["possible_targets"] == [
+            (test_start + timedelta(days=h)).isoformat(),
+            test_end.isoformat(),
+        ]
+        assert w["first_scored_target"] >= w["possible_targets"][0]
+        assert w["scored_targets"] == sum(c[str(h)]["targets"] for c in by_series.values())
+        for group, by_h in result["results"].items():
+            keys = [k for k in series if bt.item_group(k) == group]
+            cell = by_h[str(h)]
+            assert cell["targets"] == sum(by_series[k.label()][str(h)]["targets"] for k in keys)
+            assert cell["common"]["n"] == sum(
+                by_series[k.label()][str(h)]["common_n"] for k in keys
+            )
+            for k in keys:
+                c = by_series[k.label()][str(h)]
+                assert 0 <= c["common_n"] <= c["targets"]
+
+
+def test_leakage_checks_flag_violations() -> None:
+    key = SeriesKey("onion", "3311", "200", "245", "00", "04", "1kg")
+    cutoff = date(2024, 6, 30)
+
+    def task(target: date, base: date, info_cutoff: date) -> bt.Task:
+        return bt.Task(key, target, (target - base).days, base, info_cutoff, 1.0, ())
+
+    good_train = [task(date(2024, 6, 30), date(2024, 6, 29), date(2024, 6, 28))]
+    good_test = [task(date(2024, 7, 2), date(2024, 7, 1), date(2024, 6, 30))]
+    start = date(2024, 7, 1)
+    assert bt.leakage_checks(good_train, good_test, cutoff, start)["ok"] is True
+    late_label = [task(date(2024, 7, 1), date(2024, 6, 30), date(2024, 6, 29))]
+    assert bt.leakage_checks(late_label, good_test, cutoff, start)["ok"] is False
+    early_cutoff = [task(date(2024, 7, 2), date(2024, 7, 1), date(2024, 6, 29))]
+    assert bt.leakage_checks(good_train, early_cutoff, cutoff, start)["ok"] is False
+    early_origin = [task(date(2024, 7, 2), date(2024, 6, 30), date(2024, 6, 30))]
+    assert bt.leakage_checks(good_train, early_origin, cutoff, start)["ok"] is False
+    same_day = [task(date(2024, 7, 2), date(2024, 7, 1), date(2024, 7, 2))]
+    out = bt.leakage_checks(good_train, same_day, cutoff, start)
+    assert out["all_information_cutoffs_before_target"] is False and out["ok"] is False
+    # a fit label before the declared train window start is flagged too
+    capped = bt.leakage_checks(good_train, good_test, cutoff, start, date(2024, 7, 1))
+    assert capped["ok"] is False and capped["min_fit_label_date"] == "2024-06-30"
+    empty = bt.leakage_checks([], [], cutoff, start)
+    assert empty["ok"] is True and empty["max_fit_label_date"] is None
+
+
+def test_experiment_reports_series_coverage_in_json_and_markdown(tmp_path: Path) -> None:
+    snap = _write_snapshot(tmp_path / "snap", _synthetic_rows())
+    before = _tree_hashes(snap)
+    result = bt.run_experiment(
+        snap, train_end=date(2024, 6, 30), test_end=date(2024, 12, 31), horizons=(1,), lags=(1,)
+    )
+    assert _tree_hashes(snap) == before
+    cov = result["series_coverage"]
+    assert len(cov["combinations"]) == result["data"]["series"]
+    # synthetic history starts 2023-01-02: < 3 years before 2024-06-30 -> train year 1 empty
+    assert all(c["empty_windows"][:1] == ["train_year_1"] for c in cov["combinations"].values())
+    md = bt.render_markdown(result)
+    assert "## per-combination split coverage" in md
+    assert "Leakage boundaries:" in md and "ok True" in md
+    assert "Fit window (labels and features): 2021-07-01" in md
+    assert md.endswith("|\n") and not md.endswith("\n\n")
+
+
+CAP_TRAIN_END = date(2024, 6, 30)  # declared 3-year window starts 2021-07-01 (Thursday)
+CAP_TEST_END = date(2024, 12, 31)
+CAP_HORIZONS = (1, 7)
+
+
+def _long_rows(old_factor: int = 1, drop_old: bool = False) -> list[dict[str, str]]:
+    """Weekday rows from 2021-03-01, i.e. ~4 months older than the declared window.
+
+    Prices depend on the day index from 2021-03-01, so dropping or scaling the older rows
+    leaves every in-window value identical.
+    """
+    window = vc.train_window_start(CAP_TRAIN_END)
+    start = date(2021, 3, 1)
+    rows = []
+    for i in range((CAP_TEST_END - start).days + 1):
+        d = start + timedelta(days=i)
+        if d.weekday() >= 5:
+            continue
+        old = d < window
+        if old and drop_old:
+            continue
+        for country, offset in (("3311", 0), ("3511", 50)):
+            price = 1000 + offset + (i * 13) % 200
+            rows.append(row(d.isoformat(), price * (old_factor if old else 1), country=country))
+    return rows
+
+
+def _capped_fit(rows: list[dict[str, str]], lag: int, train_start: date | None):  # noqa: ANN202
+    series = aggregate(rows)
+    hist = {k: SeriesHistory(v) for k, v in series.items()}
+    model = MeanReversion(Persistence(), RollingObserved("mean"))
+    cutoff = bt.fit_label_cutoff(CAP_TRAIN_END + timedelta(days=1), lag)
+    train = bt.fit_mean_reversion(model, series, hist, CAP_HORIZONS, lag, cutoff, train_start)
+    return model.params, train
+
+
+@pytest.mark.parametrize("lag", [1, 3])
+def test_fit_is_capped_to_declared_three_year_window(lag: int) -> None:
+    """Regression (SCRUM-67 review): rows older than the declared 3 calendar years must not
+    change the fitted model, neither as labels nor as feature history of early window
+    targets, while test-time forecasts (as-of cutoff, rolling history) stay unchanged."""
+    window = vc.train_window_start(CAP_TRAIN_END)
+    assert window == date(2021, 7, 1)
+    clean, scaled, dropped = _long_rows(), _long_rows(old_factor=7), _long_rows(drop_old=True)
+    assert len(dropped) < len(clean)
+
+    # exact, unrounded parameters
+    p0, train0 = _capped_fit(clean, lag, window)
+    p1, _ = _capped_fit(scaled, lag, window)
+    p2, _ = _capped_fit(dropped, lag, window)
+    assert p0 and p0 == p1 == p2
+    assert min(t.target for t in train0) == window
+    # contrast: without the cap the older rows do change the fit, so the check is meaningful
+    u0, _ = _capped_fit(clean, lag, None)
+    u1, _ = _capped_fit(scaled, lag, None)
+    assert u0 != u1
+
+    # through the public entry point: fit, test forecasts and metrics all identical
+    kwargs = {
+        "train_end": CAP_TRAIN_END,
+        "test_end": CAP_TEST_END,
+        "horizons": CAP_HORIZONS,
+        "lag": lag,
+    }
+    base = bt.run_backtest(aggregate(clean), **kwargs)
+    for rows in (scaled, dropped):
+        other = bt.run_backtest(aggregate(rows), **kwargs)
+        assert other["fitted_mean_reversion"] == base["fitted_mean_reversion"]
+        assert other["train_targets"] == base["train_targets"]
+        assert other["results"] == base["results"]
+    assert base["fit_train_window"] == ["2021-07-01", base["fit_label_cutoff"]]
+    lc = base["leakage_checks"]
+    assert lc["ok"] is True and lc["min_fit_label_date"] == "2021-07-01"
+
+
+def test_fit_cap_feature_history_also_excludes_older_rows() -> None:
+    """Scaling only the 4 weeks just before the window (never labels in the capped fit, but
+    inside the 28-day feature window of early targets) must not change the capped fit."""
+    window = vc.train_window_start(CAP_TRAIN_END)
+    near = {window - timedelta(days=d) for d in range(1, 29)}
+    clean = _long_rows()
+    mutated = _scale_days(clean, near, 7, ("3311", "3511"))
+    assert mutated != clean
+    p0, _ = _capped_fit(clean, 1, window)
+    p1, _ = _capped_fit(mutated, 1, window)
+    assert p0 and p0 == p1
