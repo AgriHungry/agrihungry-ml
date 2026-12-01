@@ -154,9 +154,12 @@ API v2 I-3 예시에는 `{"price": null, "status": "MISSING"}` 일별 행이 있
   - 입력: KAMIS 원천 응답(L0 파일) → ML 전처리. 원천·전처리 데이터와 서비스 대표가격·예측 결과의 역할을 구분합니다(15).
   - 출력: ML이 담당 영역 테이블에 쓰고 BE가 가격·예측을 읽습니다. **어떤 테이블·컬럼에 쓰는지는 정해지지 않았습니다**(BE Flyway에
     가격·수집·예측 마이그레이션이 없음, [local-db-integration.md](local-db-integration.md) 2장).
+    **2026-12-02 정정:** BE `dev` commit `11ebe5c`에 가격 스키마(`V202612011700__create_price.sql`, 7개 테이블)와 `docs/db/price.md`가 병합됐습니다.
+    BE 문서가 스스로 "확정 계약이 아니다", 이름은 "ML과 함께 검토하기 전"이라고 적으므로 팀 확정 계약이 아닙니다. ML 필드 대응·열린 차이는
+    [price-contract-reconciliation.md](price-contract-reconciliation.md)에 있습니다.
 - **[구현]** `check-db-config`(오프라인 설정 검증)와 `check-db-config --connect`(loopback 1회 연결, `SELECT VERSION()`만). 쓰기·DDL·테이블 조회 없음.
   원격·공유 인스턴스는 코드에서 거부합니다.
-- **[미검증]** 실제 BE 스키마, ML 전용 계정 권한, 두 PC 간 일관성, 공유 인스턴스, EC2 구성.
+- **[미검증]** 실제 BE 스키마(2026-12-02: BE `dev`에 병합됐으나 ML 적재·공동 검토 전), ML 전용 계정 권한(계정·GRANT 없음), 두 PC 간 일관성, 공유 인스턴스, EC2 구성.
 - **D28·D29:** 결정 DB 행은 결정완료(변경 가능)(단일 EC2에 Spring·ML 배치·MySQL을 첫 통합 후보로, 외부 백업·복구 시험 준비)이고 15 표는
   여전히 "방향 미정"입니다. 서버는 생성·구매하지 않았고 **구체 사양·백업 주기·복구 책임은 미정**(통합 준비 단계에서 결정)입니다.
 
@@ -190,7 +193,7 @@ API v2 I-3 예시에는 `{"price": null, "status": "MISSING"}` 일별 행이 있
 | 예측 배치 이력·운영 일일 수집·재시도 | 미구현(방향은 Notion에 있음) |
 | WAPE (D20·D21) | [구현] 오프라인 실험 보고만(`WAPE_V1`). 운영 평가·지원 범위 선정 없음 |
 | 시점 마감·lag 가정 | 실험 전용 가정. 운영 기준일·마감 시각 미정 |
-| MySQL | loopback 읽기 전용 연결 점검만. 가격 스키마·쓰기·계정 권한 없음 |
+| MySQL | loopback 읽기 전용 연결 점검만. ML 쓰기·계정 권한 없음. 가격 스키마는 BE `dev` `11ebe5c`에 병합(BE 제안, 팀 확정 아님) — [price-contract-reconciliation.md](price-contract-reconciliation.md) |
 | BE 연동·공유 DB·EC2·백업 | [미검증], 자원 없음. EC2·백업은 후보 방향만 결정완료(변경 가능) |
 
 ## 9. 남은 항목 (Notion 기준)
@@ -221,6 +224,7 @@ API v2 I-3 예시에는 `{"price": null, "status": "MISSING"}` 일별 행이 있
 | 알고 싶은 것 | 볼 문서 |
 | --- | --- |
 | Notion 결정과 저장소 구현의 대조(이 문서) | `docs/price-data-contract.md` |
+| BE 병합 가격 스키마(`11ebe5c`)와 ML 입출력 필드 대응·열린 차이 | [price-contract-reconciliation.md](price-contract-reconciliation.md) |
 | KAMIS 원천 응답의 관측 사실 | [kamis-source-contract.md](kamis-source-contract.md) |
 | 4년 표본 결과·데이터 한계 | [scrum39-sample-findings.md](scrum39-sample-findings.md) (당시 기록, 고치지 않음) |
 | 수집 계획·수집기 규칙 | [collection-plan.md](collection-plan.md) |

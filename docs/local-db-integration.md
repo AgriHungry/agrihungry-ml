@@ -6,6 +6,10 @@
 > 않았습니다.
 > 초안은 저장소 밖 로컬 파일이며, 2026-11-30 Notion 결정 상태(가격 결정 DB 22건 모두 결정완료(변경 가능), SCRUM-40 ML 전용 계정
 > 최소 권한·DDL 없음, EC2·백업 후보 포함)와의 대조는 [price-data-contract.md](price-data-contract.md)에 있습니다. 상태가 다르면 Notion을 따릅니다.
+>
+> **2026-12-02 정정:** 아래 2·3·5장의 "가격·수집·예측 테이블 없음"은 2026-11-30 기준입니다. BE `dev` commit `11ebe5c`에 가격 마이그레이션
+> `V202612011700__create_price.sql`(7개 테이블)과 `docs/db/price.md`가 병합됐습니다. 그 스키마는 **팀 확정 계약이 아니며**(BE 문서 스스로 명시),
+> ML 계정·GRANT·적재기는 여전히 없습니다. ML 필드 대응과 열린 차이는 [price-contract-reconciliation.md](price-contract-reconciliation.md)를 보십시오.
 
 ## 1. 정해진 방향 (사용자 선택, Notion 15·21 반영)
 
@@ -23,7 +27,7 @@
 | --- | --- | --- |
 | 원천 보존(L0) | `kamis_probe`/`kamis_collector`: 시도마다 인증값 치환 응답 + manifest를 배타 생성(`open("x")`)으로 `data/raw/...`에 기록, 그 뒤에 `kamis-report`/`kamis-freeze-market`이 오프라인으로 L1 CSV·고정 표본을 재생성 | 이미 충족. 이 변경에서 손대지 않음 |
 | 로컬 MySQL | BE 저장소 `compose.yaml`(`origin/dev` 470066d): MySQL 8.4, DB `agrihungry`, 호스트 포트 `${MYSQL_PORT:-3306}`, `+09:00`, utf8mb4 | BE 소유. 이 변경에서 손대지 않음 |
-| Flyway | BE `src/main/resources/db/migration`: 회원·소셜·가입 동의 3개. 커뮤니티 스키마는 PR #6(열림) | **가격·수집·예측 테이블 없음** |
+| Flyway | BE `src/main/resources/db/migration`: 회원·소셜·가입 동의 3개. 커뮤니티 스키마는 PR #6(열림) | **가격·수집·예측 테이블 없음** (2026-11-30 기준. 2026-12-02 현재 BE `dev` `11ebe5c`에 가격 7개 테이블 병합, 수집 실행 기록 테이블은 없음 — [price-contract-reconciliation.md](price-contract-reconciliation.md)) |
 | ML DB 설정 | `check-db-config`(`src/agrihungry_ml/db_config.py`, PR #5) | 오프라인 설정 검증. 연결·드라이버·DDL 없음 |
 | ML 연결 점검 | `check-db-config --connect`(`src/agrihungry_ml/db_connect.py`, 이 변경) | 명시적 선택 시에만 loopback 1회 연결 + `SELECT VERSION()`. 쓰기·DDL·테이블 조회 없음 |
 
@@ -67,7 +71,8 @@
 하지 않는 것:
 - 기본 실행에서의 DB 연결. `--connect` 없이는 소켓을 열지 않고 드라이버를 불러오지 않습니다.
 - 테이블 이름 사용·조회, DDL·DML·마이그레이션 실행, 기존 DB 변경, 계정 생성·권한 변경, `flyway_schema_history` 조회.
-  따라서 연결 성공은 **가격 스키마가 있다는 뜻이 아닙니다**(현재 가격·수집·예측 테이블은 없음, 2장).
+  따라서 연결 성공은 **가격 스키마가 있다는 뜻이 아닙니다**(2026-11-30 기준 가격·수집·예측 테이블은 없었음, 2장. BE 마이그레이션이 병합된 뒤에도
+  이 점검은 그 테이블을 확인하지 않습니다).
 - 세션 타임존 조회(4-3의 원래 계획 항목)는 "버전 외 쿼리 없음" 범위를 지키기 위해 넣지 않았습니다. 필요하면 4-4와 함께 추가합니다.
 - 원격·공유 인스턴스 지원. 현재는 거부하며, 배포 단계에서 별도 결정 후 loopback 가드와 TLS 검증을 코드로 바꿔야 합니다.
 
@@ -77,7 +82,8 @@
    중 합의된 것만. ML은 필요한 변경을 BE 저장소 PR로 제안하고 양쪽이 리뷰합니다. ML 코드는 DDL을 실행하지 않습니다.
 2. **[BE] 로컬 ML 계정 생성 방식 결정** — Notion 방향(결정완료(변경 가능)): ML 전용 계정은 필요한 가격·수집·예측 테이블에만
    조회·쓰기, DDL 없음, BE 계정은 읽기 중심. 이름·세부 권한은 초안 제안(`ah_ml_writer`, ML 테이블 INSERT/UPDATE + 카탈로그 SELECT,
-   DELETE 없음)일 뿐 결정되지 않았습니다. Docker 초기화 스크립트인지 수동 SQL인지는 BE 결정. 정해지기 전에는 각자 로컬 compose 계정을 씁니다
+   DELETE 없음)일 뿐 결정되지 않았습니다. (2026-12-02 갱신: 작업 결정(변경 가능)으로 ML DELETE는 `price_daily_actual_market`에만 허용,
+   카탈로그는 SELECT만. 세부 권한 표는 BE `docs/db/price.md` §7의 제안이며 계정·GRANT는 여전히 없음.) Docker 초기화 스크립트인지 수동 SQL인지는 BE 결정. 정해지기 전에는 각자 로컬 compose 계정을 씁니다
    (권한 분리 미강제 — 검증 V-5 전까지 한계로 기록).
 3. **[ML] 드라이버 선택과 연결 점검** — **완료(이 변경)**: PyMySQL 추가, `check-db-config --connect`는 서버 버전만 조회.
    세션 타임존·`flyway_schema_history` 조회는 하지 않으며, 스키마 버전 확인은 4번에서 다룹니다. 쓰기 없음.
@@ -92,7 +98,7 @@
 
 | # | 차단 요소 | 막는 단계 | 결정 주체 |
 | --- | --- | --- | --- |
-| B1 | 가격·수집·예측 테이블 스키마(이름·컬럼·키)가 초안 상태, Flyway 마이그레이션 없음 | 4-1, 4-4, 4-5 | BE 담당(SCRUM-65) + ML 공동 검토 |
+| B1 | 가격·수집·예측 테이블 스키마(이름·컬럼·키)가 초안 상태, Flyway 마이그레이션 없음. **2026-12-02 갱신:** BE `dev` `11ebe5c`에 가격 스키마(Flyway `202612011700`)가 병합됐으나 BE 제안 상태이며 ML 공동 검토 전. 수집 실행 기록·L1 테이블은 없음. 남은 차이는 [price-contract-reconciliation.md](price-contract-reconciliation.md) 11장 | 4-4, 4-5 | BE 담당(SCRUM-65) + ML 공동 검토 |
 | B2 | 지역 대표값 규칙(D18), 결측 상태(D19), UNKNOWN 시장 처리 — 2026-11-30 Notion에서 권장안 우선 적용(**결정완료(변경 가능)**, 팀 최종 합의 아님). 원천 행 없는 날의 API 표현(미반환)·HALF_UP 표시·시장 이름 변경 처리도 추가 결정됨. 남은 것: 구현과 시장 마스터 테이블 키·제약([price-data-contract.md](price-data-contract.md) 5·9장) | L3 적재 | 세부는 팀·BE 공동 검토 |
 | B3 | ML 계정·권한의 실제 생성과 생성 위치(방향은 결정완료(변경 가능): 필요한 테이블만 조회·쓰기, DDL 없음) | 4-2, V-5 | BE |
 | B4 | ~~드라이버 선택~~ — **해결**: PyMySQL(`pymysql[rsa]`)로 정함(구현 중 기술 선택) | — | ML 구현 |
