@@ -11,6 +11,10 @@ Rule ``REGION_MEDIAN_V1_PROVISIONAL`` (SCRUM-66 draft section 8.4, Notion D18 st
   If every market row of a date is ``DASH`` the aggregate has ``price=None`` and status
   ``MISSING``.
 * a date without any source row produces **no** aggregate (no invented calendar status).
+* only rows the upstream normalizer accepted enter the aggregate: ``OBSERVATION`` (a VALID
+  price) and ``NULL_PRICE`` (``-``). ``market_rows.csv`` keeps every in-range MARKET row with
+  its disposition, so quarantined rows (identity/unit mismatch, conflicting duplicates,
+  invalid price) or collapsed duplicates are refused instead of silently entering a median.
 
 The value is an empirical median over whichever markets reported that day. The market set
 changes over time, so the series is *not* a literal transaction price of one market.
@@ -44,7 +48,10 @@ REQUIRED_COLUMNS = (
     "market_code_status",
     "price_status",
     "price_krw",
+    "disposition",
 )
+# kamis_quality dispositions this rule accepts, with the price status each one must carry.
+ACCEPTED_DISPOSITIONS = {"OBSERVATION": "VALID", "NULL_PRICE": "DASH"}
 
 
 class AggregationError(ValueError):
@@ -129,8 +136,9 @@ def aggregate(rows: Iterable[Mapping[str, str]]) -> dict[SeriesKey, list[DailyAg
     """Aggregate frozen ``market_rows.csv`` rows into per-series daily aggregates.
 
     Raises :class:`AggregationError` on any invariant violation (non-MARKET row, date outside
-    the request fragment, a VALID row without a positive integer price, a DASH row with a
-    price, unknown price status, or two rows for the same series/date/market).
+    the request fragment, a disposition other than ``OBSERVATION``/``NULL_PRICE`` or one that
+    disagrees with the price status, a VALID row without a positive integer price, a DASH row
+    with a price, unknown price status, or two rows for the same series/date/market).
     """
     cells: dict[tuple[SeriesKey, date], dict[MarketId, int | None]] = defaultdict(dict)
     for row in rows:
@@ -141,10 +149,15 @@ def aggregate(rows: Iterable[Mapping[str, str]]) -> dict[SeriesKey, list[DailyAg
             raise AggregationError(f"NOT_MARKET_ROW:{row['row_type']}")
         if row["date_status"] != "VALID":
             raise AggregationError(f"DATE_NOT_VALID:{row['date_status']}")
+        disp = row["disposition"]
+        if disp not in ACCEPTED_DISPOSITIONS:
+            raise AggregationError(f"NOT_ACCEPTED_DISPOSITION:{disp}")
         key = _key(row)
         day = date.fromisoformat(row["obs_date"])
         market = _market(row)
         status = row["price_status"]
+        if status in ("VALID", "DASH") and status != ACCEPTED_DISPOSITIONS[disp]:
+            raise AggregationError(f"DISPOSITION_PRICE_STATUS_MISMATCH:{disp}:{status}")
         raw = row["price_krw"].strip()
         value: int | None
         if status == "VALID":

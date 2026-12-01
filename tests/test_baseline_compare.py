@@ -54,6 +54,7 @@ def row(
     cat, itm, knd, unt = ITEMS[item]
     if code_status == "UNKNOWN":
         code = ""
+    price_status = status or ("VALID" if price is not None else "DASH")
     return {
         "item_key": item,
         "request_country_code": country,
@@ -68,8 +69,9 @@ def row(
         "src_marketname": market,
         "market_code": code,
         "market_code_status": code_status,
-        "price_status": status or ("VALID" if price is not None else "DASH"),
+        "price_status": price_status,
         "price_krw": "" if price is None else str(price),
+        "disposition": "OBSERVATION" if price_status == "VALID" else "NULL_PRICE",
     }
 
 
@@ -133,6 +135,41 @@ def test_no_calendar_filling() -> None:
 )
 def test_invariant_violations_are_refused(bad: dict[str, str], code: str) -> None:
     with pytest.raises(AggregationError, match=code):
+        aggregate([bad])
+
+
+@pytest.mark.parametrize(
+    "disposition",
+    [
+        "QUARANTINE_IDENTITY_MISMATCH",
+        "QUARANTINE_UNIT_MISMATCH",
+        "QUARANTINE_CONFLICT",
+        "QUARANTINE_INVALID_PRICE",
+        "DUPLICATE_COLLAPSED",
+        "CANDIDATE",
+    ],
+)
+def test_rows_not_accepted_upstream_never_enter_the_median(disposition: str) -> None:
+    # market_rows.csv keeps quarantined MARKET rows with a VALID-looking price (e.g. a row whose
+    # countyname/kindname did not match the request). Such a price must not be silently merged
+    # into the regional median (D17 no inferred merge, D18 median of valid market prices).
+    good = row("2026-01-02", 1000, market="A")
+    stray = {**row("2026-01-02", 9000, market="X", code="0330009"), "disposition": disposition}
+    with pytest.raises(AggregationError, match=f"NOT_ACCEPTED_DISPOSITION:{disposition}"):
+        aggregate([good, stray])
+    assert only(aggregate([good]))[0].price == 1000
+
+
+@pytest.mark.parametrize(
+    ("price", "disposition", "status"),
+    [(1000, "NULL_PRICE", "VALID"), (None, "OBSERVATION", "DASH")],
+)
+def test_disposition_must_agree_with_price_status(
+    price: int | None, disposition: str, status: str
+) -> None:
+    bad = {**row("2026-01-02", price), "disposition": disposition}
+    assert bad["price_status"] == status
+    with pytest.raises(AggregationError, match="DISPOSITION_PRICE_STATUS_MISMATCH"):
         aggregate([bad])
 
 
