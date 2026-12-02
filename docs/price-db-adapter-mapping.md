@@ -106,8 +106,10 @@ ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:187-189`)는 공식 �
 | (없음) | `collection_ref` | 9.2 M5 |
 | (없음) | `created_at`, `updated_at` | 4장 |
 
-BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`(VALID는 양의 정수만 통과), `valid_market_count ≥ 1`;
+BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`, `valid_market_count ≥ 1`;
 `MISSING` → `price NULL`, `valid=0`, `dash_count ≥ 1`(그날 셀이 비어 있지 않음). 어댑터는 그래도 쓰기 전 같은 조건을 확인하고 어긋나면 중단합니다.
+
+분류와 집계는 다릅니다. 분류 `parse_price`는 `"0"`·`"1,234.5"`도 `VALID`로 받습니다(`kamis_quality.py:61`, `:81-96`). 집계 `region_daily`가 `VALID` 행 중 정수가 아닌 값은 `VALID_WITHOUT_INTEGER_PRICE`, 0 이하는 `NONPOSITIVE_PRICE`로 **실행 전체를 중단**합니다(`region_daily.py:163-169`, 격리 아님). 그래서 0·소수 가격은 `TRADED`로 가지 않습니다(근거: `scrum66-team-contract-review.md` F3).
 
 ### 3.2 정밀도 (실측은 정확한 값만)
 
