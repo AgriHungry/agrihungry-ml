@@ -80,11 +80,11 @@ OK: every compared value matches
 
 위 검사기와 달리 **프로젝트 코드를 import**해(`uv run python`) 규칙 재구현이 아니라 구현 자체를 실표본에서 시험합니다.
 기준일 D(기본 2026-02-28·05-31·08-31·10-31) 뒤 날짜 행을 ×50으로 바꾸거나 지운 사본으로 `run_backtest(test_end=D)`를 돌려
-원본과 결과 전체가 같은지 봅니다(lag 1·3). 같아야 하며(종료 0), 다르면 코드가 D 이후 관측을 읽은 것입니다. 저장소에 쓰지 않습니다.
+원본과 결과 전체가 같은지 봅니다(lag 1·3). 같아야 하며(종료 0), 다르면 결과가 D 이후 관측에 의존한 것입니다(종료 1). 저장소에 쓰지 않습니다.
+`--cuts`는 1개 이상의 ISO 날짜(YYYY-MM-DD)여야 하고 검증 기간(`train_end`+1 ~ 2026-11-29) 안이어야 하며, 각 cut에 검증 과제가 있고 D 뒤에 변형 가능한 유효 행(VALID·양의 정수 가격)이 있어야 합니다. 빈 `--cuts`, 형식 오류, 기간 밖 날짜, 공허한 비교는 성공이 아니라 종료 2(`ERROR`)입니다.
 
 ```sh
 PYTHONUTF8=1 uv run python tools/scrum68_recompute/check_future_invariance.py   --snapshot-dir <SAMPLE>/scrum39_20261130_market_v1
 ```
 
-기대: 8줄(`identical=True`)과 `OK: no result depends on observations after the cut`. 한계: 이는 "코드가 미래 값을 읽지 않는다"만 보이며, 날짜 d의 값이 실제로 d+lag에 게시됐는지(원천 게시·수정 이력)는 보이지 않습니다.
-
+기대: 8줄(`identical=True`)과 `OK: 8 comparisons; ...`. 범위: 선택한 검증 종료일 D 이후 관측값·행을 바꿔도 `run_backtest(test_end=D)` 결과가 불변이라는 점만 보입니다. 각 예측 시점의 as-of 경계 전부나 날짜 d의 값이 실제로 d+lag에 게시됐는지(원천 게시·수정 이력)는 보증하지 않습니다.

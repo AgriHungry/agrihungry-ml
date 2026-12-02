@@ -9,6 +9,12 @@ whose rows dated after D are removed. Every task then has target <= D, so its hi
 cutoff and its fit labels are < D; any difference in the result would mean the code
 read an observation dated after D. Expected: all results identical (exit 0).
 
+Scope: invariance of the backtest result to changes of observations/rows dated after the
+chosen validation end D. It does not prove every individual forecast origin's as-of boundary,
+nor the real source publication/revision history. Exit 1: a result differs; exit 2: invalid
+input (non-ISO date, cut outside the validation period, empty ``--cuts``, or a cut with no
+validation task or no valid row after it, where the comparison would be vacuous).
+
 Read-only: the sample is only read; nothing is written. Needs the approved sample ZIP,
 unpacked to a folder outside the repository (see README). No network.
 """
@@ -18,7 +24,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from agrihungry_ml.models import backtest as bt
@@ -40,18 +46,49 @@ def _variant(rows: list[dict[str, str]], cut: str, mode: str) -> list[dict[str, 
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--snapshot-dir", required=True, type=Path)
-    ap.add_argument("--cuts", nargs="*", default=list(DEFAULT_CUTS))
-    ap.add_argument("--train-end", default="2025-11-29")
-    args = ap.parse_args(argv)
+class CheckError(ValueError):
+    """Input that would make the check vacuous or ill-defined (exit 2, not 0/1)."""
 
+
+def _parse_day(text: str, label: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError as exc:
+        raise CheckError(f"{label} is not an ISO date (YYYY-MM-DD): {text!r}") from exc
+
+
+def _mutable_rows_after(rows: list[dict[str, str]], cut: str) -> int:
+    """Rows dated after ``cut`` that the scale variant really changes (VALID, positive price)."""
+    return sum(
+        1
+        for r in rows
+        if r["obs_date"] > cut
+        and r.get("price_status") == "VALID"
+        and r["price_krw"].isdigit()
+        and int(r["price_krw"]) > 0
+    )
+
+
+def _parse_cuts(raw: list[str], train_end: date) -> list[str]:
+    if not raw:
+        raise CheckError("--cuts needs at least one date (0 checks would be a vacuous pass)")
+    first, last = train_end + timedelta(days=1), bt.DEFAULT_TEST_END
+    cuts: list[str] = []
+    for text in raw:
+        day = _parse_day(text, "--cuts")
+        if not first <= day <= last:
+            raise CheckError(f"cut {text} is outside the validation period {first}..{last}")
+        cuts.append(day.isoformat())
+    return cuts
+
+
+def run(args: argparse.Namespace) -> int:
+    train_end = _parse_day(args.train_end, "--train-end")
+    cuts = _parse_cuts(args.cuts, train_end)
     snap = bt.load_snapshot(args.snapshot_dir)
-    train_end = date.fromisoformat(args.train_end)
-    bad = 0
+    bad = checked = 0
     for lag in bt.DEFAULT_LAGS:
-        for cut in args.cuts:
+        for cut in cuts:
             kw = {
                 "train_end": train_end,
                 "test_end": date.fromisoformat(cut),
@@ -64,13 +101,37 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 for m in ("clean", "scale", "drop")
             }
-            n_changed = sum(1 for r in snap.rows if r["obs_date"] > cut)
-            same = runs["clean"] == runs["scale"] == runs["drop"]
+            n_changed = _mutable_rows_after(snap.rows, cut)
             tasks = json.loads(runs["clean"])["test_tasks"]
+            if tasks <= 0:
+                raise CheckError(f"lag={lag} cut={cut}: no validation task, comparison is vacuous")
+            if n_changed <= 0:
+                raise CheckError(
+                    f"lag={lag} cut={cut}: no valid row after the cut to alter, "
+                    "comparison is vacuous"
+                )
+            same = runs["clean"] == runs["scale"] == runs["drop"]
             print(f"lag={lag} cut={cut} tasks={tasks} rows_after_cut={n_changed} identical={same}")
             bad += not same
-    print("OK: no result depends on observations after the cut" if not bad else f"FAIL: {bad}")
-    return 1 if bad else 0
+            checked += 1
+    if bad:
+        print(f"FAIL: {bad} of {checked} comparisons differ")
+        return 1
+    print(f"OK: {checked} comparisons; no result depends on observations after the cut")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--snapshot-dir", required=True, type=Path)
+    ap.add_argument("--cuts", nargs="+", default=list(DEFAULT_CUTS))
+    ap.add_argument("--train-end", default="2025-11-29")
+    args = ap.parse_args(argv)
+    try:
+        return run(args)
+    except CheckError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
