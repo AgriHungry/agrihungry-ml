@@ -1,8 +1,9 @@
 # SCRUM-68 팀 평가 결과(SCRUM-67 PR #13) 대조 기록 (2026-12-02)
 
-> **상태: 교차 검토 증거. SCRUM-68·SCRUM-43 완료 판정이 아닙니다.** 학습 기반 후보 모델의 결과는 이 저장소에 없으며 이 문서도 그런 결과를 만들거나 평가하지 않았습니다.
+> **상태: 교차 검토 증거. SCRUM-68·SCRUM-43 완료 판정이 아닙니다.** 적합 평균회귀(기준 모델) 외의 **추가 학습 기반 후보 모델**은 점검한 git 참조(7.1)에서 찾지 못했고, 이 문서도 그런 결과를 만들거나 평가하지 않았습니다.
 > 작성 Claude Code (Orca task_7e74607a422b). 기준 커밋 dev `ad03d6f` (PR #13 병합 `683c812` + 문서 전용 PR #14).
-> KAMIS 호출 0, 네트워크·DB·Docker 0. Jira는 읽기만, Notion은 이번에 조회하지 않음. 코드 변경 없음.
+> KAMIS 호출 0, 네트워크·DB·Docker 0. Jira는 읽기만, Notion은 이번에 조회하지 않음. 패키지 코드 변경 없음.
+> 후속 수정(Orca task_8e7e2920e88f): 독립 검사기를 `tools/scrum68_recompute/`에 보존(9.1), 학습 후보 부재 주장을 점검한 참조로 한정(7.1), 10% 문턱을 경험적 기준으로 명시(5장). 이 후속 작업에서 Jira·Notion·네트워크 접근 없음.
 > 표기: **[관측]** 이번에 직접 잰 값 · **[해석]** 추론 · **[미검증]** 확인하지 못한 것.
 > 선행 기록: [`scrum68-cross-review.md`](scrum68-cross-review.md) (12/1, 이하 "교차 검토"), [`scrum67-time-series-validation.md`](scrum67-time-series-validation.md) (PR #13, 이하 "SCRUM-67 문서").
 
@@ -13,7 +14,7 @@
 | 표본 출처 | 마스터 기록 `orchestration/2026-12-01/scrum39_20261130_market_v1.zip` (팀에 공유된 것과 같은 ZIP, sha256 `ced8ca49…6c98c4e36`, 기록값과 일치) → 세션 임시 폴더에 풀어 읽기 전용 사용 |
 | 표본 체크섬 [관측] | `market_rows.csv` `c29097fd…a2a2d`, `manifest.json` `572db455…d6ee1`, `market_observations.csv` `4be72212…2dad9` — 기존 문서 기재값과 같고, 실행 전후 동일 |
 | 재실행 | 병합 코드 `uv run agrihungry-ml baseline-compare` 기본 인자(train-end 2025-11-29, test-end 2026-11-29, h 1·7·14·28, lag 1·3), 서로 다른 출력 폴더 2회 |
-| 독립 재계산 | 패키지를 import하지 않는 표준 라이브러리 스크립트(세션 임시, 커밋 안 함, sha256 `1756a243…f094c1`)가 `market_rows.csv`에서 지역 중앙값을 다시 만들고 **다섯 모델 모두**(평균회귀 적합 포함) 예측·채점해 재실행 JSON과 1,057개 값 대조 |
+| 독립 재계산 | 패키지를 import하지 않는 표준 라이브러리 검사기가 `market_rows.csv`에서 지역 중앙값을 다시 만들고 **다섯 모델 모두**(평균회귀 적합 포함) 예측·채점해 재실행 JSON과 1,057개 값 대조. 처음에는 세션 임시 스크립트(sha256 `1756a243…f094c1`)였고, 같은 검사 항목을 [`tools/scrum68_recompute/`](../tools/scrum68_recompute/README.md)에 재현 가능한 형태로 남김(9장) |
 | 버전 관리 증거와 대조 | 재실행 JSON ↔ `docs/experiments/scrum68-baseline-v1-wape1/baseline_comparison.json` 키 단위 diff |
 | 상태 대조 | Jira SCRUM-67·SCRUM-68 (읽기), 마스터 기록 `orchestration/2026-12-01/queue.md` 7항·22–24항, `2026-12-02/MASTER-HANDOFF.md` |
 
@@ -41,6 +42,7 @@
 - 품목 × horizon 칸별 타깃 수, 공통 n, 모델별 예측 수, 자체 MAE, 공통 cohort MAE·WAPE (5모델)
 
 검사기 자체 확인: JSON 사본에 값 3개(MAE 1원, 검증 관측일 1일, 기울기 0.0001)를 바꿔 넣으면 3건을 불일치로 보고하고 종료 코드 1을 냈습니다.
+재현 방법·입력 해시·기대 출력·1,057개 구성은 [`tools/scrum68_recompute/README.md`](../tools/scrum68_recompute/README.md)에 있습니다. 표본과 생성 JSON은 커밋하지 않으므로, 재현하려면 팀 공유 표본 ZIP이 필요합니다.
 
 ## 3. 인수 조건별 대조
 
@@ -52,7 +54,7 @@ SCRUM-43 인수 조건(Jira SCRUM-67·68 본문에 같은 문구): "가능한 �
 | 가용 기간 | `series_coverage`가 조합별로 JSON에 들어감(교차 검토 때는 외부 스크립트에만 있었음) | 기록됨. 해석 기준(적격성)은 없음 |
 | 기준 모델 대비 오차 | 공통 cohort MAE·WAPE·rel, 2.2에서 재현 | 기록됨. 개선 주장 근거는 없음 (5장) |
 | 누수 검사 | `leakage_checks` 두 lag 모두 `ok`, 경계 재현 | 코드상 충족. **원천 게시·수정 시각은 [미검증]** (6장) |
-| 후보별 점수 | 기준 모델 5개 점수만 있음 | **학습 기반 후보는 없음** (7장) |
+| 후보별 점수 | 기준 모델 5개 점수만 있음(적합 평균회귀 포함) | **적합 평균회귀 외 추가 학습 후보는 점검한 참조에서 찾지 못함** (7장) |
 | 담당자 결과 통합 | SCRUM-67 결과(PR #13)와 이 문서의 대조 | 이 표본·이 코드 범위에서 수치 불일치 없음. 후보 통합은 대상이 없어 불가 |
 
 ## 4. 표본 coverage ≠ 운영 지원 범위
@@ -85,7 +87,7 @@ JSON의 `window_presence`는 20개 조합 모두 `OBSERVED_IN_EVERY_WINDOW`이�
 | 3 | 양파 | 7 · 14 | 평균회귀 | 1,148 · 1,124 | 0.994 · 0.972 | 9.47 · 10.68% |
 | 3 | 양파 | 28 | 이동 평균 / 이동 중앙값 / 평균회귀 | 1,079 | 0.965 / 0.954 / 0.966 | 12.90 / 12.76 / 12.91% |
 
-[해석] 가장 큰 차이도 약 7.7%(lag 3 사과 h=28)로 기준 보고서 9장의 기준(10% 미만은 우연과 구별 안 됨)에 미치지 않고, 유의성 검정이 없으며 겹치는 타깃이라 독립 표본도 아닙니다.
+[해석] 가장 큰 차이도 약 7.7%(lag 3 사과 h=28)로 기준 보고서 9장이 미리 정한 **경험적 문턱(10% 미만 차이는 우연과 구별된다고 보지 않음)**에 미치지 않습니다. 이 10%는 사전에 정한 보수적 판단 기준일 뿐 **통계적 유의성 검정이 아니며**, 10%를 넘더라도 그 자체로 유의하다는 뜻은 아닙니다. 유의성 검정은 하지 않았고, 겹치는 타깃이라 독립 표본도 아닙니다.
 그 밖의 칸(모든 h=1, 배추·무 전체 등)은 persistence가 가장 낮습니다. **어떤 모델도 persistence보다 낫다고 주장할 근거가 없습니다.** `ZERO_DENOMINATOR` 결과 0칸, `EMPTY_SAMPLE`은 배추·무 h=28 공통 cohort입니다.
 
 ## 6. 누수와 원천 가용 시점
@@ -98,8 +100,8 @@ JSON의 `window_presence`는 20개 조합 모두 `OBSERVED_IN_EVERY_WINDOW`이�
 
 1. **후보별 점수의 담당 주체가 비어 있음.** 교차 검토 3.5는 학습 기반 후보를 "SCRUM-67(이영후) 범위"로 적었지만, Jira SCRUM-67의 역할은 "기준 모델·시간순 평가·누수 점검"이고
    PR #13도 후보 모델을 만들지 않았습니다(SCRUM-67 문서 첫머리 "학습 기반 후보 모델·후보별 점수는 이 변경에 없습니다"). SCRUM-68은 교차 검토 역할입니다. 따라서 상위 SCRUM-43의 "후보별 점수"를
-   **누가 만드는지 정해진 근거가 없습니다**. 그 문구를 "기준 모델 후보별 점수"로 읽으면 이미 있고, 학습 모델 후보로 읽으면 없습니다. 팀 해석 결정이 필요합니다. 이 저장소 어느 로컬 브랜치에도
-   학습 모델 코드·의존성은 없습니다(런타임 의존성 `pymysql`, `python-dotenv`뿐).
+   **누가 만드는지 정해진 근거가 없습니다**. 그 문구를 "기준 모델 후보별 점수"로 읽으면 이미 있고(적합 평균회귀도 학습 계수를 쓰는 기준 모델로 포함), 그와 별개인 추가 학습 모델 후보로 읽으면 없습니다. 팀 해석 결정이 필요합니다.
+   [관측] 이 작업 트리에서 보이는 git 참조 34개(로컬 브랜치 + 원격 추적 참조, 이번에 fetch하지 않은 마지막 fetch 시점 상태)를 `git grep`으로 점검한 결과, 적합 평균회귀 외의 학습 모델 코드·의존성(scikit-learn·LightGBM·XGBoost·CatBoost·PyTorch·TensorFlow·statsmodels·Prophet 등 이름, `.ipynb`)은 찾지 못했습니다(런타임 의존성 `pymysql`, `python-dotenv`뿐). 점검하지 않은 곳(원격의 새 브랜치, 개인 로컬 사본, 노트북·외부 저장소)에 있을 가능성은 배제하지 못합니다.
 2. **Jira 상태와 문서 표현의 차이.** Jira SCRUM-67은 2026-12-01 `완료`(담당자 댓글: "상위 SCRUM-43의 팀 통합 확인은 별도")인데, 병합된 SCRUM-67 문서 머리말은 "SCRUM-67·SCRUM-43 완료 판정이 아닙니다"라고 씁니다.
    [해석] 하위 작업 범위(기준 모델·시간순 평가·누수 점검)로는 근거가 재현되므로 하위 작업 완료와 모순은 아니지만, 문서 머리말은 병합 후 갱신되지 않은 표현으로 보입니다. 이 문서는 Jira를 바꾸지 않습니다.
 3. **버전 관리 증거가 현재 코드 출력보다 오래됨.** 커밋된 증거는 `wape1`(PR #13 이전)뿐이고, PR #13 키가 들어간 출력은 git 무시 경로에만 있습니다. 2.1의 diff로 차이가 한 값과 추가 키뿐임을 확인했으므로
@@ -127,6 +129,20 @@ JSON의 `window_presence`는 20개 조합 모두 `OBSERVED_IN_EVERY_WINDOW`이�
 | `uv run pytest -q` | 종료 0, **332 passed** (SCRUM-67 문서의 Codex 실행 332와 같음; 이번에는 수집기 간헐 실패 재현 안 됨) |
 | `PYTHONUTF8=1 uv run agrihungry-ml baseline-compare --snapshot-dir <임시>/scrum39_20261130_market_v1 --out-dir <임시>/out_{a,b}` | 2회 모두 종료 0, 출력 바이트 동일, 표본 해시 불변 |
 | JSON diff (`wape1` 대비) | 2.1의 값 1개 + 추가 키·규칙 문구만 |
-| 독립 재계산 `python -I recompute.py <market_rows.csv> <json>` (Python 3.12.10, 표준 라이브러리만) | 종료 0, checks 1057, mismatches 0. 변조 사본: mismatches 3, 종료 1 |
+| 독립 재계산 `python -I recompute.py <market_rows.csv> <json>` (Python 3.12.10, 표준 라이브러리만, 세션 임시) | 종료 0, checks 1057, mismatches 0. 변조 사본: mismatches 3, 종료 1 |
 
-한계: 재계산 스크립트와 출력은 세션 임시 폴더에 있고 커밋하지 않았습니다(작업 지시: 격리된 임시 파일). 재계산은 같은 규칙 문서를 따라 다시 짠 것이므로 규칙 자체의 타당성(예: 지역 중앙값, 7일 persistence 기한)을 검증하지는 않습니다.
+### 9.1 검사기 보존 후 재검증 (후속 커밋)
+
+임시 스크립트를 같은 검사 항목으로 정리해 [`tools/scrum68_recompute/check_baseline_comparison.py`](../tools/scrum68_recompute/check_baseline_comparison.py)로 커밋했습니다(표준 라이브러리만, `agrihungry_ml` import 없음, 입력은 명시 경로, 저장소에 쓰지 않음). 표본 ZIP을 새 임시 폴더에 다시 풀고 `c06514f` 코드로 JSON을 다시 만들어 실행했습니다.
+
+| 명령 | 결과 |
+| --- | --- |
+| 표본 ZIP·`market_rows.csv`·`manifest.json`·`market_observations.csv` sha256 | 1장 기록값과 같음 |
+| `PYTHONUTF8=1 uv run agrihungry-ml baseline-compare --snapshot-dir <임시> --out-dir <임시>` | 종료 0, JSON `c5d90591…4c934ef9d87`·Markdown `6cd87e74…4505c6114` (2.1과 같음) |
+| `python -I tools/scrum68_recompute/check_baseline_comparison.py --rows … --json … --expect-checks 1057 --table` | 종료 0, `checks=1057 mismatches=0`; 표 160행이 임시 스크립트 출력과 같음 |
+| `--write-mutated` 사본(값 3개 변경)으로 같은 명령 | **의도한 실패: 종료 1**, `mismatches=3`(3건 모두 보고) |
+| `--expect-checks 1000` | 의도한 실패: 종료 2 |
+| JSON의 `market_rows.csv` 해시를 0으로 바꾼 사본 | 의도한 실패: 종료 2 |
+| `uv run ruff check .` / `uv run ruff format --check .` | 종료 0 / 종료 0 |
+
+한계: 표본과 생성 JSON은 커밋하지 않습니다(원천 데이터·생성 결과의 버전 관리는 7.3의 팀 결정). 따라서 재현에는 팀 공유 표본 ZIP이 필요하며, 없으면 검사기를 돌릴 수 없습니다. 재계산은 같은 규칙 문서를 따라 다시 짠 것이므로 구현 일치만 보이고 규칙 자체의 타당성(예: 지역 중앙값, 7일 persistence 기한)을 검증하지는 않습니다. 대조하지 않는 필드는 검사기 README에 적었습니다.
