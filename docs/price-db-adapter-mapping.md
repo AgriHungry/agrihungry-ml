@@ -12,6 +12,7 @@
 > - 이 작업에서 한 일: 문서만 작성. DB 연결 0, 쓰기 0, KAMIS 호출 0, 코드 변경 0.
 > - 2026-12-02 SCRUM-40 개정(문서만): 같은 관측 판단에서 `collection_ref`를 뺐습니다(5.3). 근거는 Notion `SCRUM-40 · collection_ref 발급과 실측 정정 경계`에서
 >   경민님이 채택한 방향이며 그 항목 상태는 `논의 중`, BE·ML 공동 확인 전입니다 — **팀 합의가 아닙니다.** 현재 ML 구현 증거와 이 방향은 5.5에서 구분합니다.
+>   이 개정은 BE 로컬 git 커밋 `569ecf51065f4cff81a415b3156070b9bfdc4400`(`docs/db/price.md` §5.4·§5.5·§8 #18·#20)과 대조했고(5.5), 운영 적재기는 구현하지 않았습니다.
 
 ## 0. 코드를 만들지 않은 이유
 
@@ -160,8 +161,8 @@ BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`,
 | --- | --- |
 | 없음 → 무엇이든 | INSERT + 링크 INSERT |
 | `TRADED`/`MISSING`과 내용 비교 값이 모두 같음(**`collection_ref`가 같든 다르든·`NULL`이든**) | **무변경(no-op).** UPDATE·링크 변경 0행, `updated_at`도 그대로, 기존 `collection_ref`(`NULL` 포함)도 그대로 둔다(행 보존). 새 실행 식별자는 **수집 이력에만** 남고 DB 행에는 쓰지 않는다(5.5). 단순 `ON DUPLICATE KEY UPDATE updated_at=…`는 이를 깨므로 기존 값과 비교한 뒤 바뀔 때만 쓴다 |
-| `COLLECTION_FAILED` → `TRADED`/`MISSING` | **허용.** 실측 행 UPDATE + 새 링크 INSERT(실패 행은 링크 0행). 이때 `collection_ref` 컬럼에 무엇을 둘지(실패 때 값 유지·새 식별자·`NULL`)는 **미결**(A10·A11; BE 문서 표는 "새 근거 포함"이라 적음, 5.5) |
-| `COLLECTION_FAILED` → `COLLECTION_FAILED`(다른 `collection_ref`의 실패가 다시 옴) | **정하지 않음**(A11, BE #18). 위 "같은 값 → 무변경" 행은 `TRADED`/`MISSING` 기존 행에만 적용하며 실패 행에 확장하지 않는다 — 실패 행은 `collection_ref`가 필수인 유일한 근거라, 채택된 방향이 실패 행까지 덮는지 명시된 바 없다(5.5) |
+| `COLLECTION_FAILED` → `TRADED`/`MISSING` | **허용.** 실측 행 UPDATE + 새 링크 INSERT(실패 행은 링크 0행). 이때 `collection_ref` 컬럼에 저장할 값(실패 때 값 유지·새 식별자·`NULL`)은 **미결**(A10·A11; BE §5.4·#20도 정하지 않음, 5.5) |
+| `COLLECTION_FAILED` → `COLLECTION_FAILED`(다른 `collection_ref`의 실패가 다시 옴) | **정하지 않음**(A11, BE #18). 위 "같은 값 → 무변경" 행은 `TRADED`/`MISSING` 기존 행에만 적용하며 실패 행에 확장하지 않는다(BE §5.4도 같은 범위). `collection_ref` 갱신 여부·`updated_at` 처리는 미결이며 이 문서가 값을 정하지 않는다(5.5) |
 | `TRADED`/`MISSING` → `COLLECTION_FAILED` | **덮어쓰지 않음.** 기존 행 유지(`updated_at`·`collection_ref` 포함), 실패는 수집 이력(manifest·checkpoint 계열 아티팩트)에만 남음 |
 | `TRADED`/`MISSING`의 **내용 비교 값**(상태·가격·시장 수·시장 집합·규칙 버전)이 바뀜(재수집 결과 차이·규칙 개정) | **승인된 정정으로만**(5.4). 승인 없이 들어오면 쓰지 않고 중단·보고(`UNAPPROVED_ACTUAL_CHANGE`). `collection_ref`만 다른 재수집은 여기에 해당하지 않음(위 no-op 행) |
 | 기존 행이 이번 입력에 없음 | 손대지 않음(ML에 실측 행 DELETE 권한 없음) |
@@ -185,12 +186,17 @@ BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`,
 
 **명세 방향(Notion 채택, `논의 중`, 공동 확인 전):** 같은 키의 재수집이 가격·상태·사용 시장·산출 규칙은 같고 `collection_ref`만 다르면 실측 행을 유지하고
 수집 이력만 기록합니다. 그래서 새 실행 식별자는 **수집 이력(감사 가능한 수집 아티팩트)에만** 남고, 기존 `TRADED`/`MISSING` 행과 `updated_at`은 보존됩니다(5.3).
-BE 격리 검토 커밋 `9d83287`(BE `docs/db/price.md` §5.4·§5.5·§8 #20)이 같은 방향으로 BE 문서를 바꿨고, 그 커밋도 팀 합의가 아니라고 적습니다.
+BE 로컬 git 커밋 `569ecf5`(BE `docs/db/price.md` §5.4·§5.5·§8 #18·#20)가 같은 방향을 적었고, 그 문서도 팀 합의가 아니라고 적습니다. 두 문서가 같은 내용으로 읽히는 범위는 다음과 같습니다.
+
+- 기존 `TRADED`/`MISSING` 행에서 `collection_ref`만 다르면(`NULL` 포함) 무변경이며 `updated_at`·기존 `collection_ref`를 그대로 두고, 새 식별자는 수집 이력에만 남깁니다(BE §5.4 표 둘째 행, 이 문서 5.3).
+- 이 무변경 규칙은 기존 `COLLECTION_FAILED` 행에 확장하지 않으며, 반복 실패(BE #18, A11)와 실패 뒤 유효 값 복구 때 행에 저장할 `collection_ref`(BE #5·#20, A10·A11)는 두 문서 모두 정하지 않습니다.
+- 정정은 `collection_ref`만 바꾸는 재수집을 포함하지 않으며, 정정 감사 기록에는 정정 전·후 `collection_ref`(`NULL` 포함)를 남깁니다(5.4; BE §5.5 필드 표는 `before`/`after`를 "비교 값 전체"로 적고 BE §9 주석이 `collection_ref` 포함 불변을 적음).
+
 "행의 `collection_ref`"는 BE 컬럼(근거 식별자)이고 "수집 이력"은 DB 밖 아티팩트의 기록이라 서로 다른 것입니다.
 
 **현재 ML 구현 증거(방향과 구분):** ML 코드에는 적재기가 없고 `collection_ref`·`COLLECTION_FAILED`를 만들거나 비교하는 코드가 없습니다(9.2 M5;
 이 저장소에서 이 이름들은 문서에만 나옵니다). 단일 실행 ID는 `DailyAggregate`에 없고 manifest·`checkpoint.json`은 시도 단위 파일입니다. 따라서 이 절의 동작은 모두
-**적재기를 만들 때 따를 계약 방향**이며 구현·검증된 동작이 아닙니다. 이번 개정 전 5.3은 `collection_ref`를 비교 값에 넣었으나 그때도 구현은 없었고, 이번에는 문서만 고칩니다.
+**적재기를 만들 때 따를 계약 방향**이며 구현·검증된 동작이 아닙니다.
 
 **열린 항목(추정하지 않음)** — 아래는 이 문서가 정하지 않으며 값·예시도 만들지 않습니다.
 
@@ -201,11 +207,8 @@ BE 격리 검토 커밋 `9d83287`(BE `docs/db/price.md` §5.4·§5.5·§8 #20)�
 - **기존 `COLLECTION_FAILED` 행의 반복 실패**: 다른 식별자의 실패가 다시 올 때 갱신 여부·`updated_at` 처리(A11, BE #18).
 - `collectedAt`의 출처(BE API 몫, DB에 근거 컬럼 없음; BE #20).
 
-**BE 문서 표의 모호함(BE 몫, 이 문서가 고치지 않음):** BE `price.md` §5.4 표의 "내용 비교 값이 모두 같음 → 변경 0행" 행은 상태를 한정하지 않고, 동작 설명은
-"`TRADED`/`MISSING` 행의 기존 `collection_ref`"만 다룹니다(앞 문단은 `COLLECTION_FAILED` 행의 비교를 #18로 넘김). 실패 행은 가격 `NULL`·시장 수 0·0·링크 0이라 식별자 말고는 비교 값이 달라질 일이
-거의 없으므로, 표를 그대로 읽으면 반복 실패가 모두 "변경 0행"이 되어 #18이 사실상 결정됩니다. 또 같은 표의 `COLLECTION_FAILED` → `TRADED`/`MISSING` 행은 새
-`collection_ref`를 행에 쓰라고 하는데 `TRADED`/`MISSING` 무변경 행은 기존 값을 유지해, 이 비대칭의 이유도 적혀 있지 않습니다. 이 문서는 5.3에서 그 행을 `TRADED`/`MISSING`에만 적용하는
-쪽으로 좁게 읽었고, BE 표가 실패 행 범위를 명시하면 다시 대조합니다. 또 BE §8 #20의 "ML 매핑 문서 §5.3은 아직 `collection_ref`를 비교 값에 포함한다"는 이 개정으로 낡았습니다(BE 문서 갱신은 BE 몫).
+**BE 문서 대조 결과:** BE `price.md` 569ecf5 §5.4는 "변경 0행" 규칙을 기존 `TRADED`/`MISSING` 행에만 적용하고 기존 `COLLECTION_FAILED` 행의 반복 실패는 #18로 분리하며,
+`COLLECTION_FAILED` → `TRADED`/`MISSING` 때 저장할 `collection_ref`는 미결(#5·#20)로 적습니다. 이 문서의 5.3과 같은 범위이므로 별도로 좁혀 읽을 부분이 없습니다.
 
 ## 6. 예측 `price_prediction_batch` / `_result`
 
@@ -318,7 +321,7 @@ BE 격리 검토 커밋 `9d83287`(BE `docs/db/price.md` §5.4·§5.5·§8 #20)�
 | W3 | 예측값: 공급된 모든 금액(`predicted`와 `None`이 아닌 `lower`·`upper`)은 유한·양수, 구간 순서 유지. `Decimal(str(value))` 후 양자화 전 범위 검사(큰 값의 `InvalidOperation`도 범위 초과), HALF_UP 소수 넷째 자리, 양자화 뒤에도 모두 양수·순서 유지. 하나라도 어기면 배치 전체 실패. `None` 예측은 행 없음, 검증 전 구간은 `NULL` | 6.1·6.2 | 이전 M4·A9(예측 저장 정밀도·양자화), BE 미결 "예측값 저장 정밀도·양자화" |
 | W4 | 최신 적격 배치 = `SUCCEEDED` + item·지역·간격 결과 있음, `base_date DESC, generated_at DESC, id DESC` | 6.4 | BE 미결 "최신 정상 배치 정렬" |
 
-BE `price.md`가 위 항목을 아직 미결로 적고 있다면 그 반영은 BE 문서 작업입니다. 이 문서는 BE 문서가 갱신됐다고 주장하지 않습니다.
+BE `price.md` 569ecf5 §0의 작업 결정 번호는 이 표와 다릅니다(BE W1 단위, W2 재실행, W3 정정, W4 링크 DELETE, W5 예측 변환, W6 저장 금액 양수, W7 최신 배치). 이 표의 W2는 BE W2~W4, W3은 BE W5·W6, W4는 BE W7에 해당합니다. 이 문서는 BE 문서를 수정하지 않습니다.
 
 W2의 "같은 값"은 5.3이 2026-12-02 SCRUM-40 방향에 따라 `collection_ref`를 제외한 내용 비교 값으로 읽습니다. 이 방향은 W 결정이 아니라 Notion `논의 중` 항목(5.5)이며 W2 승인 범위를 넓히지 않습니다.
 
@@ -343,7 +346,7 @@ W2의 "같은 값"은 5.3이 2026-12-02 SCRUM-40 방향에 따라 `collection_re
 | A7 | 같은 `batch_key`로 재시도 시 기존 `RUNNING`/`FAILED` 처리 (`SUCCEEDED` 되돌림 금지는 6.3 제안) | BE·ML |
 | A8 | 오래된 `RUNNING` 배치 정리 | BE·ML |
 | A10 | 새 수집 실행 식별자(`collection_ref`)의 발급 주체·시점·형식, 수집 이력의 저장 위치·키(5.5), 기존 `NULL` 행에 첫 값을 채울지, `COLLECTION_FAILED` 생성 근거, `COLLECTION_FAILED` 행의 `calc_rule_version` 값 | BE·ML (D19·D23; BE #5·#20) |
-| A11 | 정정 승인 주체·절차(W2는 승인된 정정의 기록·적용 방식만 정함), 기존 `COLLECTION_FAILED` 행에 다른 `collection_ref`의 반복 실패가 올 때의 처리(5.3·BE #18; "같은 값 → 무변경"을 실패 행에 확장할지 포함) | BE·ML |
+| A11 | 정정 승인 주체·절차(W2는 승인된 정정의 기록·적용 방식만 정함), 기존 `COLLECTION_FAILED` 행에 다른 `collection_ref`의 반복 실패가 올 때 `collection_ref` 갱신 여부·`updated_at` 처리(5.3·BE #18; "같은 값 → 무변경"은 실패 행에 확장하지 않음) | BE·ML |
 | M6 | `model_version` 발급(`Forecaster.name`은 모델 종류 이름, `baselines.py:85`) | D24 |
 | M7 | `prediction_interval` 허용 값과 ML `horizon`(일 수, `backtest.py:63`)의 관계. horizon은 `target_date − base_date`로 복원 가능 | D21·D22 |
 | — | 서비스용 `calc_rule_version` 값 | D18 |
