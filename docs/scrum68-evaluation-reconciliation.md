@@ -94,6 +94,9 @@ JSON의 `window_presence`는 20개 조합 모두 `OBSERVED_IN_EVERY_WINDOW`이�
 
 - 코드 경계는 재현으로 확인했습니다(2.1·2.2): 적합 라벨 ≤ `fit_label_cutoff` < 검증 정보 마감, 모든 정보 마감 < 타깃, 적합 창 이전 관측 0.
 - **남은 가정 [미검증]:** 관측일 d를 d+1(민감도 d+3)부터 쓸 수 있다는 날짜 단위 가정입니다. 표본은 2026-11-30 한 번에 수집되어 과거 게시·수정 이력이 없습니다. 수정이 있었다면 모든 점수가 낙관적일 수 있으며, 코드로 막을 수 없습니다. lag 1과 3의 결론이 같다는 점은 지연 크기에 대한 민감도일 뿐 수정 이력에 대한 근거가 아닙니다.
+- **실표본 미래 불변성 [관측, 2026-12-02 추가, dev `7f02076`]:** [`check_future_invariance.py`](../tools/scrum68_recompute/README.md)로 D 4개 × lag 2개 = 8회, D 이후 행을 ×50 변경·삭제한 사본에서 `run_backtest(test_end=D)` 결과 전체가 원본과 같았습니다(검증 과제 2,310~7,918개; 음성 대조: 같은 변경에서 `test_end`를 D보다 늦추면 결과가 달라짐).
+  기존 재계산이 "규칙 재구현 일치"라면 이는 **선택한 검증 종료일 D 이후 관측값·행 변경에 대한 결과의 불변성**을 보입니다. 각 예측 시점의 as-of 경계 전부나 날짜 d의 값이 d+lag에 정말 게시됐는지(원천 게시·수정 이력)는 보증하지 않습니다. 검사기는 빈 `--cuts`, 비ISO·검증 기간 밖 날짜, 검증 과제나 D 뒤 변형 가능한 유효 행이 없는 cut을 성공으로 보고하지 않습니다(종료 2).
+- **표본의 가용성 단서 [관측]:** 수집 실행은 단 한 번(`manifest.run.created_at` 2026-11-30T10:49+09:00)이고 행별 수집·게시 시각 열이 없습니다. 유효 행의 마지막 날짜는 2026-11-27(금)이며 요청 끝(11-29)까지 11-28·29(주말)는 행이 없습니다. 따라서 검증 연도 마지막 이틀은 점수 대상이 없고, 이 표본으로는 lag 1과 3의 차이 이상(실제 게시 지연·수정)을 가릴 수 없습니다. 이력 추론은 하지 않았습니다.
 - 적합 창 제한(PR #13 2.4)은 이 표본에 창 이전 기록이 없어 실데이터 효과가 0이었고, 효과는 합성 테스트로만 확인됐습니다(SCRUM-67 문서와 같은 결론).
 
 ## 7. 모순·누락
@@ -115,6 +118,7 @@ JSON의 `window_presence`는 20개 조합 모두 `OBSERVED_IN_EVERY_WINDOW`이�
 1. SCRUM-43 "후보별 점수"의 의미와 담당 결정. 학습 후보를 만든다면 같은 공통 cohort(`common_n`)·lag·`fit_label_cutoff`·3년 창 규칙과 persistence 기준선으로 비교.
 2. 지원 조합 적격 기준(밀도·계절·최소 공통 n)과 배추·무 h ≥ 14, 사과 9월의 "예측 안 함" 정책 — 표본 coverage를 운영 지원으로 옮기지 말 것.
 3. 원천 게시·수정 시각 확인 전까지 모든 점수는 재현 가정부 결과로 표기.
+   가능한 근거: 기존 게시·수정 이력이 있으면 그 이력, 또는 수집 시각이 남은 승인된 타임스탬프 표본(예: 승인된 일별 수집). 새 수집은 승인이 필요하며 이 작업에서는 하지 않았습니다. 현재 단일 표본만으로는 불가.
 4. 현재 코드 출력의 버전 관리 여부, 급등락 오차·유의성·실험 로그 형식.
 
 ## 9. 검증 기록
@@ -130,6 +134,10 @@ JSON의 `window_presence`는 20개 조합 모두 `OBSERVED_IN_EVERY_WINDOW`이�
 | `PYTHONUTF8=1 uv run agrihungry-ml baseline-compare --snapshot-dir <임시>/scrum39_20261130_market_v1 --out-dir <임시>/out_{a,b}` | 2회 모두 종료 0, 출력 바이트 동일, 표본 해시 불변 |
 | JSON diff (`wape1` 대비) | 2.1의 값 1개 + 추가 키·규칙 문구만 |
 | 독립 재계산 `python -I recompute.py <market_rows.csv> <json>` (Python 3.12.10, 표준 라이브러리만, 세션 임시) | 종료 0, checks 1057, mismatches 0. 변조 사본: mismatches 3, 종료 1 |
+
+### 9.0 후보 근거 위치 재점검 (dev `7f02076`)
+
+`git for-each-ref` 22개 참조(이번 `git fetch` 후; origin은 dev·main·feat/SCRUM-65-price-io-contract)를 모두 `git grep`(sklearn·scikit·lightgbm·xgboost·catboost·torch·tensorflow·statsmodels·prophet·arima·ipynb)한 결과, 일치는 이 문서뿐입니다. `src/agrihungry_ml/`에는 `models/{backtest,baselines,validation_coverage}.py`만 있고 dev는 `ad03d6f` 이후 `src` 변경이 없습니다(문서·검사기만). 학습 후보 코드·점수는 여전히 확인되지 않아 새 후보를 만들지 않았습니다. 표본 ZIP sha256 `ced8ca49…6c98c4e36` 일치, 해제본 3파일 해시도 1장 값과 같음. `uv run ruff check`·`ruff format --check` 통과, `pytest` 332 passed.
 
 ### 9.1 검사기 보존 후 재검증 (후속 커밋)
 
