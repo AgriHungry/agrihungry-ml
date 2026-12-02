@@ -226,7 +226,7 @@ API v2 I-3 예시에는 `{"price": null, "status": "MISSING"}` 일별 행이 있
 | --- | --- |
 | Notion 결정과 저장소 구현의 대조(이 문서) | `docs/price-data-contract.md` |
 | BE 병합 가격 스키마(`11ebe5c`)와 ML 입출력 필드 대응·열린 차이 | [price-contract-reconciliation.md](price-contract-reconciliation.md) |
-| 병합된 어댑터 매핑(ML PR #16)의 SCRUM-66 교차 검토·SCRUM-40 완료 차단 요소 | [scrum66-team-contract-review.md](scrum66-team-contract-review.md) |
+| 병합된 어댑터 매핑(ML PR #16)의 SCRUM-66 교차 검토·SCRUM-40 완료 기준 대비 근거 | [scrum66-team-contract-review.md](scrum66-team-contract-review.md) |
 | KAMIS 원천 응답의 관측 사실 | [kamis-source-contract.md](kamis-source-contract.md) |
 | 4년 표본 결과·데이터 한계 | [scrum39-sample-findings.md](scrum39-sample-findings.md) (당시 기록, 고치지 않음) |
 | 수집 계획·수집기 규칙 | [collection-plan.md](collection-plan.md) |
