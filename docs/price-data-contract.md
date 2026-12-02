@@ -230,5 +230,6 @@ API v2 I-3 예시에는 `{"price": null, "status": "MISSING"}` 일별 행이 있
 | 4년 표본 결과·데이터 한계 | [scrum39-sample-findings.md](scrum39-sample-findings.md) (당시 기록, 고치지 않음) |
 | 수집 계획·수집기 규칙 | [collection-plan.md](collection-plan.md) |
 | 로컬 MySQL 점검과 연동 순서 | [local-db-integration.md](local-db-integration.md) |
+| BE 가격 스키마(SCRUM-65, `V202612011700`)로의 ML 적재 매핑·트랜잭션 경계·2026-12-01 작업 결정(W1~W4)·남은 미결 | [price-db-adapter-mapping.md](price-db-adapter-mapping.md) |
 | 기준 모델 실험(대표값·시점 가정 적용 예) | [scrum68-baseline-comparison.md](scrum68-baseline-comparison.md) (실험 기록, 고치지 않음) |
 | 결정 원본 | Notion 15 · 가격 결정 DB · API v2 (1장 링크) |
