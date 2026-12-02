@@ -7,6 +7,9 @@
 > 작성 2026-12-02 KST · Claude Code (Orca task_12e832904283). 기반 ML commit `683c812`(= `origin/dev`).
 > KAMIS 호출 0, OAuth 0, DB·서버 연결 0, 계정·GRANT 생성 0, Notion·Jira 수정 0, 코드·데이터 변경 0. 문서만 변경.
 > 검토 보정(2026-12-02): 외부 자원(계정·GRANT·카탈로그 행·공유 DB·EC2)의 "없음"을 "검토한 근거가 만들거나 확인하지 않음"으로 좁혔습니다(0장 근거 범위).
+> 낡은 서술 정정(2026-12-02, Orca task_b56139c5090c, ML `dev` `7f06185`): `docs/price-db-adapter-mapping.md`는 ML PR #16(`7f06185`)으로 `dev`에 병합됐습니다.
+> 병합된 파일은 `d3bb416`의 파일과 같은 blob(`55f19b0`)이므로 아래 "d3bb416 §n" 인용은 그대로 유효합니다. `683c812` 이후 `src/`·`config/` 변경은 없어 코드 인용도 유효합니다.
+> 병합은 팀 승인이 아니며 그 문서의 분류는 바꾸지 않았습니다. 병합 문서의 교차 검토는 [scrum66-team-contract-review.md](scrum66-team-contract-review.md)에 있습니다.
 
 ## 0. 표기와 전제
 
@@ -14,7 +17,7 @@
 | --- | --- |
 | **[스키마]** | BE `11ebe5c`의 Flyway 마이그레이션에 실제로 있는 테이블·컬럼·키·CHECK. DB가 강제함 |
 | **[적재기 의무]** | BE `docs/db/price.md`가 "앞으로 만들 ML 적재기가 지켜야 할 계약"으로 적은 규칙. **DB가 강제하지 않으며, 검토한 ML 저장소(`683c812`)에는 그 적재기 구현이 없음** |
-| **[제안]** | ML 문서(병합 안 된 브랜치 포함)나 마스터 제안서가 내놓은 안. 누구도 승인하지 않음 |
+| **[제안]** | ML 문서(`dev` 병합 여부와 무관)나 마스터 제안서가 내놓은 안. 저장소 병합은 팀 승인이 아니며, Notion 결정 행에 없는 한 누구도 승인하지 않음 |
 | **[미결]** | 팀(BE·ML)이 정해야 하는 것. 이 문서는 답을 고르지 않음 |
 | **[관측]** | 이 작업에서 코드·명령으로 직접 확인한 사실(10장) |
 
@@ -42,7 +45,7 @@
 | BE 마이그레이션 | `src/main/resources/db/migration/V202612011700__create_price.sql` blob `661922ade9a109a4f869a9bc7044162e27114601` (Flyway 버전 `202612011700`) | 아래 `SQL:n`은 이 blob의 행 번호 |
 | BE 스키마 테스트 | `src/test/java/com/agrihungry/price/PriceSchemaTest.java` blob `ab6de0296113a4181fe7ebabd7402eacaeed6661` | 이 작업에서 실행하지 않음(Docker·BE 빌드 미사용). 다루는 범위는 `price.md` §9 |
 | ML 저장소 | `683c812` | `docs/*.md`, `src/agrihungry_ml/**`, `config/kamis_sample_catalog.json` |
-| ML 미병합 브랜치 | `origin/feat/SCRUM-65-price-io-contract` = `d3bb416` (`docs/price-db-adapter-mapping.md` 추가). **2026-12-02 fetch 시점 `dev`에 없음** | BE `price.md`가 이 파일을 근거로 인용함(10~12행, §5.2, §6.2) — 2.4 참고 |
+| ML 어댑터 매핑 문서 | `d3bb416`(`docs/price-db-adapter-mapping.md` 추가). 이 문서 작성 시점(`683c812`)에는 `dev`에 없었으나 이후 **ML PR #16(`7f06185`)으로 `dev`에 병합**, 파일 blob `55f19b0` 동일 | BE `price.md`가 이 파일을 근거로 인용함(10~12행, §5.2, §6.2) — 2.4 참고 |
 | 마스터 제안서 | 저장소 밖 `orchestration/2026-12-01/SCRUM-66-ml-mapping-proposal.md` (ML `8dfaa88` 기준) | 일부 주장이 지금은 낡음 — 9장 |
 | Notion 가격 결정 DB | `collection://428790e5-6418-81df-8ca2-000b1881698d` | 2026-12-02 Notion MCP로 아래 3행만 읽음(수정 없음) |
 | └ SCRUM-65 ① 단위 변경·재수집 쓰기 | `429790e5641881209870f2348588844b`, 상태 **결정완료(변경 가능)**, 마지막 수정 2026-12-01T11:44:08Z | "2026-12-01 사용자 지시로 우선 적용" |
@@ -72,14 +75,15 @@
 
 ### 2.3 번호 체계 주의
 
-BE `price.md` §0의 W1~W7과 ML 미병합 문서 `price-db-adapter-mapping.md`(d3bb416) §9.1의 W1~W4는 **번호가 다릅니다**:
+BE `price.md` §0의 W1~W7과 ML 문서 `price-db-adapter-mapping.md`(d3bb416, `dev` `7f06185`에 병합) §9.1의 W1~W4는 **번호가 다릅니다**:
 ML W2 = BE W2+W3+W4, ML W3 = BE W5, ML W4 = BE W7. 이 문서는 BE 번호를 씁니다.
 
 ### 2.4 BE 문서가 인용한 ML 근거의 상태
 
-BE `price.md`는 `agrihungry-ml/docs/price-db-adapter-mapping.md`(§3.1·§6.2)를 근거로 인용하지만 그 파일은 ML `dev`(`683c812`)에 **없고**
-미병합 브랜치 `d3bb416`에만 있습니다. 그 문서는 BE 리비전을 고정하지 않았습니다("특정 리비전에 고정하지 않습니다"). 따라서 BE 계약이 기대는 ML 쪽 서술은
-아직 ML 저장소에서 검토·병합되지 않은 상태입니다. 이 문서는 그 브랜치를 고치지 않고 **[제안]**으로만 인용합니다.
+BE `price.md`는 `agrihungry-ml/docs/price-db-adapter-mapping.md`(§3.1·§6.2)를 근거로 인용합니다. 이 문서 작성 시점(`683c812`)에는 그 파일이 `dev`에 없었으나
+**2026-12-02 ML PR #16(`7f06185`)으로 병합됐습니다**(내용은 `d3bb416`과 같음). 남은 차이: 그 문서는 BE 리비전을 고정하지 않았고("특정 리비전에 고정하지 않습니다"),
+BE가 인용한 식별자 M3·M4·M8·A3~A5·A9는 병합본에서 "이전" 번호로만 남아 있습니다(병합본 §9.1). 저장소 병합은 팀 승인이 아니므로 그 문서의 작업 결정(W1~W4) 밖 내용은
+계속 **[제안]**으로 인용합니다. 상세는 [scrum66-team-contract-review.md](scrum66-team-contract-review.md).
 
 또 BE `price.md` §5.2는 "ML 정규화는 양의 정수 가격만 유효(VALID)로 통과시킨다"고 적지만, 실제 정규화는 그렇지 않습니다(6.2, 10장 [관측]).
 
@@ -281,7 +285,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | --- | --- | --- |
 | BE commit 존재·내용 | `git -C <BE> cat-file -t`, `show --stat`, `show <commit>:<path>` | commit, 3개 파일(+900). blob 해시 1장 |
 | BE `origin/dev` HEAD | `git log -1 origin/dev` (로컬 추적 ref, fetch 안 함) | `11ebe5c`와 같음 |
-| ML 미병합 브랜치 | `git fetch origin` 후 `git diff --stat origin/dev...origin/feat/SCRUM-65-price-io-contract` | `price-db-adapter-mapping.md` +312, `price-data-contract.md` +1. `dev`에 없음 |
+| ML 어댑터 매핑 브랜치 | `git fetch origin` 후 `git diff --stat origin/dev...origin/feat/SCRUM-65-price-io-contract` | `price-db-adapter-mapping.md` +312, `price-data-contract.md` +1. 작성 시점 `dev`에 없음(이후 `7f06185`로 병합 — 머리말 정정) |
 | 가격 정규화 | `uv run python -c` 로 `parse_price` 호출(네트워크·파일 쓰기 없음) | `'0'` → `(Decimal('0'), 'VALID')`, `'1,234.5'` → `(Decimal('1234.5'), 'VALID')`, `'-'` → DASH, `''` → EMPTY, `None` → NULL |
 | Notion 3행 | Notion MCP fetch(읽기만) | 1장 |
 
@@ -290,7 +294,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | # | 문제 | 장 | 결정 주체 |
 | --- | --- | --- | --- |
 | R1 | 공통 숫자형 `itemId`(D17 논의 중), `price_item.id`/`price_region.id`의 API 사용 | 2.2 | BE·ML 공동 검토 |
-| R2 | BE가 인용한 ML 어댑터 문서(d3bb416)의 검토·병합, W 번호 정렬 | 2.3·2.4 | ML·BE |
+| R2 | ~~BE가 인용한 ML 어댑터 문서의 병합~~ → `7f06185`로 병합됨. 남은 것: BE가 인용한 이전 판 식별자·W 번호 정렬, 병합 문서의 교차 확인 | 2.3·2.4 | ML·BE |
 | R3 | 원천 추적성: `collection_ref` 형식·필수 여부, 수집 실행 기록, L1 저장 | 6.1 | BE·ML (#5, #8) |
 | R4 | 원천 0원·소수·EMPTY/NULL 가격의 처리(격리 vs 중단 vs 다른 상태) | 6.2 | BE·ML |
 | R5 | 공식 시장 코드의 기준 원본, 이름 변경 검토 기록 | 6.3 | BE·ML (#7) |
