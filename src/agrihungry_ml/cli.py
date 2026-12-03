@@ -322,5 +322,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run_artifact(args)
     if args.command == "forecast-batch":
         return experiment_cli.run_batch(args)
+    if args.command == "long-horizon-compare":
+        return experiment_cli.run_long_horizon(args)
     parser.print_help(sys.stderr)
     return EXIT_USAGE
