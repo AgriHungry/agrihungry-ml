@@ -39,6 +39,11 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[
         default=DEFAULT_OUT_DIR,
         help=f"Output directory for aggregate results (default: {DEFAULT_OUT_DIR}).",
     )
+    p.add_argument(
+        "--candidate",
+        action="store_true",
+        help="Also fit and score the SCRUM-69 ridge candidate; writes model_selection.*",
+    )
     p.add_argument("--train-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
     p.add_argument("--test-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
     p.add_argument(
@@ -80,7 +85,9 @@ def run(args: argparse.Namespace) -> int:
     if args.test_end:
         kwargs["test_end"] = args.test_end
     try:
-        result = bt.run_experiment(snapshot, horizons=horizons, lags=lags, **kwargs)
+        result = bt.run_experiment(
+            snapshot, horizons=horizons, lags=lags, candidate=args.candidate, **kwargs
+        )
     except (bt.SnapshotError, AggregationError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_INPUT
@@ -90,8 +97,9 @@ def run(args: argparse.Namespace) -> int:
 
     target = out_dir / result["input"]["snapshot_id"]
     target.mkdir(parents=True, exist_ok=True)
-    json_path = target / "baseline_comparison.json"
-    md_path = target / "baseline_comparison.md"
+    stem = "model_selection" if args.candidate else "baseline_comparison"
+    json_path = target / f"{stem}.json"
+    md_path = target / f"{stem}.md"
     json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
     md_path.write_text(bt.render_markdown(result), encoding="utf-8", newline="\n")
     d = result["data"]

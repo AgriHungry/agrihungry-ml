@@ -44,6 +44,7 @@ from agrihungry_ml import __version__
 from agrihungry_ml.models.baselines import (
     MeanReversion,
     Persistence,
+    RidgeLogRatio,
     RollingObserved,
     SeasonalNaive,
     SeriesHistory,
@@ -65,6 +66,7 @@ from agrihungry_ml.preprocessing.region_daily import (
 
 EXPERIMENT_SCHEMA = 1
 EXPERIMENT_ID = "scrum68-baseline-v1"
+CANDIDATE_EXPERIMENT_ID = "scrum69-selection-v1"
 DEFAULT_HORIZONS = (1, 7, 14, 28)
 DEFAULT_LAGS = (1, 3)  # first one is primary; others are sensitivity runs
 DEFAULT_TRAIN_END = date(2025, 11, 29)
@@ -264,7 +266,7 @@ def fit_label_cutoff(first_origin: date, lag: int) -> date:
 
 
 def fit_mean_reversion(
-    model: MeanReversion,
+    model: MeanReversion | RidgeLogRatio,
     series: dict[SeriesKey, list[DailyAggregate]],
     histories: dict[SeriesKey, SeriesHistory],
     horizons: Sequence[int],
@@ -296,7 +298,7 @@ def fit_mean_reversion(
         raise AssertionError("TRAIN_LABEL_AFTER_FIT_LABEL_CUTOFF")
     if train_start is not None and any(t.target < train_start for t in train_tasks):
         raise AssertionError("TRAIN_LABEL_BEFORE_TRAIN_WINDOW")
-    samples: dict[tuple[str, int], list[tuple[float, float]]] = defaultdict(list)
+    samples: dict[tuple[str, int], list[tuple[Any, float]]] = defaultdict(list)
     for t in train_tasks:
         feats = model.features(histories[t.key].until(t.cutoff), t.target)
         if feats is not None:
@@ -313,7 +315,10 @@ def run_backtest(
     test_end: date,
     horizons: Sequence[int],
     lag: int,
+    candidate: bool = False,
 ) -> dict[str, Any]:
+    """One lag. With ``candidate`` the ridge candidate is fitted under the same cutoffs and
+    scored next to the baselines, and per-combination common-cohort metrics are added."""
     histories = {k: SeriesHistory(v) for k, v in series.items()}
     persistence = Persistence()
     roll_mean = RollingObserved("mean")
@@ -330,11 +335,17 @@ def run_backtest(
         reversion, series, histories, horizons, lag, label_cutoff, train_start
     )
 
+    ridge = RidgeLogRatio(persistence=persistence, rolling=roll_mean) if candidate else None
+    if ridge is not None:
+        fit_mean_reversion(ridge, series, histories, horizons, lag, label_cutoff, train_start)
+
     # --- evaluate ---------------------------------------------------------------------
     tasks = make_tasks(series, horizons, lag, test_start, test_end, test_start)
     if any(t.cutoff < label_cutoff for t in tasks):
         raise AssertionError("TEST_ORIGIN_BEFORE_FIT_LABELS_AVAILABLE")
     names = [persistence.name, roll_mean.name, roll_median.name, seasonal.name, reversion.name]
+    if ridge is not None:
+        names.append(ridge.name)
     preds: list[dict[str, float | None]] = []
     for t in tasks:
         view = histories[t.key].until(t.cutoff)
@@ -348,6 +359,8 @@ def run_backtest(
                 reversion.name: reversion.predict_group(view, t.target, group),
             }
         )
+        if ridge is not None:
+            preds[-1][ridge.name] = ridge.predict_group(view, t.target, group)
 
     cells: dict[tuple[str, int], list[int]] = defaultdict(list)
     for i, t in enumerate(tasks):
@@ -398,7 +411,7 @@ def run_backtest(
         }
         for (g, h), p in sorted((reversion.params or {}).items())
     }
-    return {
+    out = {
         "lag_days": lag,
         "test_start": test_start.isoformat(),
         "fit_label_cutoff": label_cutoff.isoformat(),
@@ -417,6 +430,43 @@ def run_backtest(
         "results": results,
         "summary_groups_better_than_persistence": _summary(results, names, horizons, better),
     }
+    if ridge is not None:
+        out["fitted_ridge"] = {
+            f"{g}|h{h}": {
+                "intercept": round(p.intercept, 4),
+                "coef_standardized": [round(c, 4) for c in p.coef],
+                "n_train": p.n_train,
+            }
+            for (g, h), p in sorted((ridge.params or {}).items())
+        }
+        out["results_by_series"] = _results_by_series(
+            sorted(series), horizons, tasks, preds, names, common_all
+        )
+    return out
+
+
+def _results_by_series(
+    series_keys: Sequence[SeriesKey],
+    horizons: Sequence[int],
+    tasks: list[Task],
+    preds: list[dict[str, float | None]],
+    names: list[str],
+    common: set[int],
+) -> dict[str, Any]:
+    """Per combination x horizon: availability and metrics on the same common rows."""
+    cells: dict[tuple[SeriesKey, int], list[int]] = defaultdict(list)
+    for i, t in enumerate(tasks):
+        cells[(t.key, t.horizon)].append(i)
+    out: dict[str, Any] = {}
+    for key in series_keys:
+        for h in horizons:
+            idx = cells.get((key, h), [])
+            out.setdefault(key.label(), {})[str(h)] = {
+                "targets": len(idx),
+                "predicted": {m: sum(1 for i in idx if preds[i][m] is not None) for m in names},
+                "common": _cohort_metrics([i for i in idx if i in common], tasks, preds, names),
+            }
+    return out
 
 
 def leakage_checks(
@@ -562,13 +612,21 @@ def run_experiment(
     test_end: date = DEFAULT_TEST_END,
     horizons: Sequence[int] = DEFAULT_HORIZONS,
     lags: Sequence[int] = DEFAULT_LAGS,
+    candidate: bool = False,
 ) -> dict[str, Any]:
     snap = load_snapshot(snapshot_dir)
     series = aggregate(snap.rows)
     if test_end <= train_end:
         raise ValueError("TEST_END_NOT_AFTER_TRAIN_END")
     runs = [
-        run_backtest(series, train_end=train_end, test_end=test_end, horizons=horizons, lag=lag)
+        run_backtest(
+            series,
+            train_end=train_end,
+            test_end=test_end,
+            horizons=horizons,
+            lag=lag,
+            candidate=candidate,
+        )
         for lag in lags
     ]
     after = snapshot_hashes(snapshot_dir)
@@ -582,7 +640,7 @@ def run_experiment(
             if test_start <= a.obs_date <= test_end:
                 c["source_days"] += 1
                 c["missing_days" if a.status == STATUS_MISSING else "traded_days"] += 1
-    return {
+    result = {
         "experiment_schema": EXPERIMENT_SCHEMA,
         "experiment_id": EXPERIMENT_ID,
         "package_version": __version__,
@@ -629,6 +687,15 @@ def run_experiment(
         "series_coverage": series_coverage(series, train_end=train_end, test_end=test_end),
         "runs": runs,
     }
+    if candidate:
+        result["experiment_id"] = CANDIDATE_EXPERIMENT_ID
+        result["rules"]["models"]["ridge_candidate"] = (
+            "last*exp(ridge on log(last/mean28), log(last/mean of 3 latest obs in 28d), "
+            "sin/cos target day of year), standardized features, penalty 1.0 fixed in advance, "
+            "per item group+horizon (regions pooled), same fit window, label cutoff, >=30 "
+            "samples and abstention as mean_reversion_fitted"
+        )
+    return result
 
 
 METRIC_DEFINITIONS: dict[str, Any] = {
@@ -670,6 +737,7 @@ SHORT = {
     "rolling_median_28d": "med28",
     "seasonal_naive_52w": "seas52w",
     "mean_reversion_fitted": "mrev",
+    "ridge_candidate": "ridge",
 }
 
 
@@ -738,6 +806,8 @@ def render_markdown(result: dict[str, Any]) -> str:
                     + " |"
                 )
             lines.append("")
+        if "results_by_series" in run:
+            lines += _series_metrics_table(run["results_by_series"], names)
         lines += ["Groups (item units) where model MAE < persistence on the common cohort:", ""]
         lines += ["| h | " + " | ".join(SHORT[m] for m in names if m != BASELINE) + " |"]
         lines += ["| --- |" + " --- |" * (len(names) - 1)]
@@ -805,6 +875,29 @@ def _coverage_table(result: dict[str, Any]) -> list[str]:
             f"{months} | {c['train_max_gap_days'] or '—'} / {c['test_max_gap_days'] or '—'} | "
             f"{c['traded_days_before_train_window']} | {support} |"
         )
+    lines.append("")
+    return lines
+
+
+def _series_metrics_table(by_series: dict[str, Any], names: list[str]) -> list[str]:
+    lines = [
+        "Per combination on the common rows: MAE KRW / WAPE % by model.",
+        "",
+        "| combination | h | targets | common n | " + " | ".join(SHORT[m] for m in names) + " |",
+        "| --- | --- | --- | --- |" + " --- |" * len(names),
+    ]
+    for label, by_h in by_series.items():
+        for h, cell in by_h.items():
+            parts = []
+            for m in names:
+                entry = cell["common"]["models"][m]
+                ratio = entry["wape_common"]["ratio"]
+                parts.append("—" if ratio is None else f"{entry['mae_krw']} / {ratio * 100:.2f}")
+            lines.append(
+                f"| {label} | {h} | {cell['targets']} | {cell['common']['n']} | "
+                + " | ".join(parts)
+                + " |"
+            )
     lines.append("")
     return lines
 

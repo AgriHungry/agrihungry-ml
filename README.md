@@ -128,6 +128,8 @@ uv run agrihungry-ml baseline-compare --snapshot-dir data/processed/frozen/scrum
 - 고정 표본 `market_rows.csv`를 잠정 규칙 `REGION_MEDIAN_V1_PROVISIONAL`(유효 시장 중앙값, UNKNOWN 시장 포함·병합 금지,
   `-`는 MISSING·0 아님)로 지역 일별 집계한 뒤, 시간순(학습 ~2025-11-29 / 검증 2025-11-30~2026-11-29) rolling-origin으로
   persistence·28일 관측 평균/중앙값·52주 계절 naive·학습 구간 적합 평균회귀를 비교합니다.
+- `--candidate`를 주면 SCRUM-69 ridge 후보를 같은 분할·공통 행에서 함께 채점해 `model_selection.{json,md}`를 씁니다.
+  결과와 지원 범위 제안(최종 아님): [docs/scrum69-model-selection.md](docs/scrum69-model-selection.md).
 - 로컬 파일만 읽습니다(네트워크·인증·DB 없음). 표본은 읽기 전용이며 실행 전후 manifest 체크섬을 검증합니다(불일치 종료 3).
   결과는 `reports/baseline_comparison/<snapshot-id>/`(git 무시)에 결정적으로 씁니다.
 - 지표: 품목·단위별 MAE(원)와 `WAPE_V1` = sum(|예측−실측|)/sum(|실측|)(비율, 소수 4자리; Markdown은 %). 공통 cohort(`wape_common`)와
