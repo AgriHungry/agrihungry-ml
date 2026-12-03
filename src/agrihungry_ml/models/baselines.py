@@ -179,3 +179,102 @@ class MeanReversion:
             return None
         last, x = feats
         return last * math.exp(p.intercept + p.slope * x)
+
+
+@dataclass(frozen=True)
+class RidgeParams:
+    intercept: float  # mean training label
+    coef: tuple[float, ...]  # per standardized feature
+    center: tuple[float, ...]
+    scale: tuple[float, ...]  # 1.0 for a constant feature
+    n_train: int
+
+
+def _solve(a: list[list[float]], b: list[float]) -> list[float]:
+    """Gaussian elimination with partial pivoting (``a`` is small and positive definite)."""
+    n = len(b)
+    m = [[*row, v] for row, v in zip(a, b, strict=True)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(m[r][col]))
+        m[col], m[pivot] = m[pivot], m[col]
+        for r in range(col + 1, n):
+            f = m[r][col] / m[col][col]
+            m[r] = [x - f * y for x, y in zip(m[r], m[col], strict=True)]
+    out = [0.0] * n
+    for r in range(n - 1, -1, -1):
+        out[r] = (m[r][n] - sum(m[r][c] * out[c] for c in range(r + 1, n))) / m[r][r]
+    return out
+
+
+@dataclass
+class RidgeLogRatio:
+    """Candidate: ridge regression of ``log(y / last)`` on four features.
+
+    Features: ``log(last / rolling_mean)``, ``log(last / mean of the 3 latest observations in
+    the rolling window)`` and sin/cos of the target's day of year (known in advance). Fitted per
+    group (item identity + unit + horizon, pooled over regions) on training-period targets only.
+    It abstains exactly when :class:`MeanReversion` does, so it adds no rows to and removes none
+    from the common cohort. ``penalty`` applies to standardized features (not the intercept) and
+    is fixed in advance; it is never tuned on the holdout.
+    """
+
+    persistence: Persistence
+    rolling: RollingObserved
+    penalty: float = 1.0
+    min_train: int = 30
+    params: dict[tuple[str, int], RidgeParams] | None = None
+    name: str = "ridge_candidate"
+
+    feature_names = ("dev_mean28", "dev_last3", "target_doy_sin", "target_doy_cos")
+
+    def features(
+        self, hist: AvailableHistory, target: date
+    ) -> tuple[float, tuple[float, ...]] | None:
+        last = self.persistence.predict(hist, target)
+        mean = self.rolling.predict(hist, target)
+        if last is None or mean is None:
+            return None
+        recent = hist.window(hist.cutoff - timedelta(days=self.rolling.window_days - 1))[-3:]
+        angle = 2 * math.pi * target.timetuple().tm_yday / 365.25
+        return last, (
+            math.log(last / mean),
+            math.log(last / fmean(recent)),
+            math.sin(angle),
+            math.cos(angle),
+        )
+
+    def fit(self, samples: dict[tuple[str, int], list[tuple[tuple[float, ...], float]]]) -> None:
+        """``samples[group] = [(x, y), ...]`` with ``y = log(actual / last)``."""
+        params: dict[tuple[str, int], RidgeParams] = {}
+        k = len(self.feature_names)
+        for group, pts in samples.items():
+            if len(pts) < self.min_train:
+                continue
+            columns = list(zip(*(x for x, _ in pts), strict=True))
+            center = tuple(fmean(c) for c in columns)
+            scale = tuple(
+                math.sqrt(fmean((v - mu) ** 2 for v in c)) or 1.0
+                for c, mu in zip(columns, center, strict=True)
+            )
+            my = fmean(y for _, y in pts)
+            z = [[(x[j] - center[j]) / scale[j] for j in range(k)] for x, _ in pts]
+            gram = [
+                [sum(r[i] * r[j] for r in z) + (self.penalty if i == j else 0.0) for j in range(k)]
+                for i in range(k)
+            ]
+            rhs = [sum(r[i] * (y - my) for r, (_, y) in zip(z, pts, strict=True)) for i in range(k)]
+            params[group] = RidgeParams(my, tuple(_solve(gram, rhs)), center, scale, len(pts))
+        self.params = params
+
+    def predict_group(
+        self, hist: AvailableHistory, target: date, group: tuple[str, int]
+    ) -> float | None:
+        if self.params is None:
+            raise RuntimeError("MODEL_NOT_FIT")
+        p = self.params.get(group)
+        feats = self.features(hist, target)
+        if p is None or feats is None:
+            return None
+        last, x = feats
+        z = ((v - mu) / sd for v, mu, sd in zip(x, p.center, p.scale, strict=True))
+        return last * math.exp(p.intercept + sum(c * v for c, v in zip(p.coef, z, strict=True)))
