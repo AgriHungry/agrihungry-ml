@@ -1,4 +1,5 @@
-"""``baseline-compare``: offline, opt-in baseline comparison on a frozen MARKET snapshot.
+"""Offline commands on a frozen MARKET snapshot: ``baseline-compare``, ``forecast-artifact``
+and ``forecast-batch``.
 
 Reads only local files (no network, no credentials, no database) and writes aggregate
 results to ``--out-dir`` (git-ignored ``reports/`` by default). The snapshot is never
@@ -16,9 +17,12 @@ from pathlib import Path
 EXIT_OK = 0
 EXIT_USAGE = 2
 EXIT_INPUT = 3
+EXIT_NO_PREDICTIONS = 4  # forecast-batch: completed, but no series had a prediction
+EXIT_SLOT_BUSY = 5  # forecast-batch: another attempt holds the slot
 
 DEFAULT_OUT_DIR = Path("reports/baseline_comparison")
 DEFAULT_ARTIFACT_DIR = Path("reports/forecast_artifact")
+DEFAULT_LEDGER_DIR = Path("reports/forecast_batch")
 
 
 def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -49,8 +53,48 @@ def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # typ
     )
 
 
+def _add_batch_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    p = subparsers.add_parser(
+        "forecast-batch",
+        help="Run forecast-artifact once per base date with a local run record (not for service).",
+        description=(
+            "Run the offline forecast artifact for one (base date, lag) slot and keep an "
+            "append-only local record: a rerun with identical input and code is a verified "
+            "no-op, failures are recorded, and an unfinished attempt blocks the slot. No "
+            "network, no database, not a service batch. Exit status: 0 completed (or already "
+            "completed), 2 usage error, 3 attempt failed or ledger inconsistent, 4 completed "
+            "without any prediction, 5 slot held by an unfinished attempt."
+        ),
+    )
+    p.add_argument("--snapshot-dir", type=Path, required=True, help="Frozen snapshot directory.")
+    p.add_argument("--base-date", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
+    p.add_argument(
+        "--lag",
+        type=int,
+        default=1,
+        help="Availability lag in days; cutoff = base date - lag (default: 1, provisional).",
+    )
+    p.add_argument(
+        "--ledger-dir",
+        type=Path,
+        default=DEFAULT_LEDGER_DIR,
+        help=f"Local run record directory (default: {DEFAULT_LEDGER_DIR}, git-ignored).",
+    )
+    p.add_argument(
+        "--close-open-attempt",
+        type=int,
+        default=None,
+        metavar="N",
+        help=(
+            "Record unfinished attempt N as failed, then run. Use only after confirming that "
+            "its process is no longer running."
+        ),
+    )
+
+
 def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     _add_artifact_parser(subparsers)
+    _add_batch_parser(subparsers)
     p = subparsers.add_parser(
         "baseline-compare",
         help="Offline baseline forecast comparison on a frozen MARKET snapshot (opt-in).",
@@ -93,9 +137,9 @@ def _ints(text: str) -> tuple[int, ...]:
     return values
 
 
-def _outside_snapshot(snapshot: Path, out_dir: Path) -> bool:
+def _outside_snapshot(snapshot: Path, out_dir: Path, option: str = "--out-dir") -> bool:
     if out_dir == snapshot or snapshot in out_dir.parents:
-        print("error: --out-dir must not be inside the snapshot directory", file=sys.stderr)
+        print(f"error: {option} must not be inside the snapshot directory", file=sys.stderr)
         return False
     return True
 
@@ -142,6 +186,57 @@ def run_artifact(args: argparse.Namespace) -> int:
     print(f"json: {json_path}")
     print(f"markdown: {md_path}")
     return EXIT_OK
+
+
+def run_batch(args: argparse.Namespace) -> int:
+    # Imported lazily so other commands never load the experiment code.
+    from agrihungry_ml.models import forecast_batch as fb
+
+    snapshot = args.snapshot_dir.resolve()
+    ledger = args.ledger_dir.resolve()
+    if not _outside_snapshot(snapshot, ledger, "--ledger-dir"):
+        return EXIT_USAGE
+    try:
+        report = fb.run_batch(
+            snapshot,
+            ledger,
+            base_date=args.base_date,
+            lag=args.lag,
+            close_open_attempt=args.close_open_attempt,
+        )
+    except fb.SlotBusyError as exc:
+        print(f"error: {exc}; nothing was run", file=sys.stderr)
+        return EXIT_SLOT_BUSY
+    except fb.LedgerError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_INPUT
+    except OSError as exc:
+        # The attempt, if claimed, stays open and blocks the slot until an operator looks.
+        print(f"error: LEDGER_IO_ERROR:{type(exc).__name__}", file=sys.stderr)
+        return EXIT_INPUT
+    except (ValueError, OverflowError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    result = report.result
+    kind = "already recorded, nothing written" if report.duplicate else "new"
+    print(f"record: {report.slot}")
+    print(f"attempt {report.attempt}: {result['outcome']} ({kind})")
+    print("note: local offline record only; no batch_key, modelVersion or database write.")
+    if result["outcome"] == fb.FAILED:
+        print(f"error: {result['error_code']}", file=sys.stderr)
+        return EXIT_INPUT
+    f = result["freshness"]
+    print(
+        f"cutoff={f['information_cutoff']} last_source_date={f['last_source_date']} "
+        f"max_age_days={f['max_age_days_at_cutoff']}"
+    )
+    print(
+        f"producing-scope series with predictions "
+        f"{f['producing_series_with_predictions']}/{f['producing_scope_series']} "
+        f"points={f['prediction_points']} without={f['producing_series_without_predictions']}"
+    )
+    return EXIT_NO_PREDICTIONS if result["outcome"] == fb.COMPLETED_NO_PREDICTIONS else EXIT_OK
 
 
 def run(args: argparse.Namespace) -> int:

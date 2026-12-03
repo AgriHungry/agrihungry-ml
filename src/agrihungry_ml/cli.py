@@ -320,5 +320,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run(args)
     if args.command == "forecast-artifact":
         return experiment_cli.run_artifact(args)
+    if args.command == "forecast-batch":
+        return experiment_cli.run_batch(args)
     parser.print_help(sys.stderr)
     return EXIT_USAGE
