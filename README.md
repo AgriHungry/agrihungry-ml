@@ -19,6 +19,7 @@ SCRUM-39 수집 결과·고정 표본: [docs/scrum39-sample-findings.md](docs/sc
 KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](docs/kamis-source-contract.md)
 가격 데이터 계약 — Notion 결정 상태와 저장소 대조: [docs/price-data-contract.md](docs/price-data-contract.md)
 가격 입출력 — BE 병합 스키마와 ML 필드 대응·열린 차이: [docs/price-contract-reconciliation.md](docs/price-contract-reconciliation.md)
+예측 선택·수용 정책(SCRUM-44, 잠정): [docs/scrum44-selection-policy.md](docs/scrum44-selection-policy.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
 ## 요구 사항
