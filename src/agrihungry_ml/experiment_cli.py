@@ -18,9 +18,39 @@ EXIT_USAGE = 2
 EXIT_INPUT = 3
 
 DEFAULT_OUT_DIR = Path("reports/baseline_comparison")
+DEFAULT_ARTIFACT_DIR = Path("reports/forecast_artifact")
+
+
+def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    p = subparsers.add_parser(
+        "forecast-artifact",
+        help="Offline baseDate/targetDate forecast file from a frozen snapshot (not for service).",
+        description=(
+            "Apply the persistence baseline under the provisional SCRUM-44 policy to a frozen "
+            "MARKET snapshot and write forecast_artifact.{json,md} for one base date, validated "
+            "horizons only. Offline and not loadable as a service batch: modelVersion is null. "
+            "Exit status: 0 done, 2 usage error, 3 snapshot missing/checksum mismatch/invariant "
+            "violation."
+        ),
+    )
+    p.add_argument("--snapshot-dir", type=Path, required=True, help="Frozen snapshot directory.")
+    p.add_argument("--base-date", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
+    p.add_argument(
+        "--lag",
+        type=int,
+        default=1,
+        help="Availability lag in days; cutoff = base date - lag (default: 1, provisional).",
+    )
+    p.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_ARTIFACT_DIR,
+        help=f"Output directory (default: {DEFAULT_ARTIFACT_DIR}).",
+    )
 
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    _add_artifact_parser(subparsers)
     p = subparsers.add_parser(
         "baseline-compare",
         help="Offline baseline forecast comparison on a frozen MARKET snapshot (opt-in).",
@@ -63,6 +93,57 @@ def _ints(text: str) -> tuple[int, ...]:
     return values
 
 
+def _outside_snapshot(snapshot: Path, out_dir: Path) -> bool:
+    if out_dir == snapshot or snapshot in out_dir.parents:
+        print("error: --out-dir must not be inside the snapshot directory", file=sys.stderr)
+        return False
+    return True
+
+
+def run_artifact(args: argparse.Namespace) -> int:
+    # Imported lazily so other commands never load the experiment code.
+    from agrihungry_ml.models import backtest as bt
+    from agrihungry_ml.models import forecast_artifact as fa
+    from agrihungry_ml.preprocessing.region_daily import AggregationError
+
+    snapshot = args.snapshot_dir.resolve()
+    out_dir = args.out_dir.resolve()
+    if not _outside_snapshot(snapshot, out_dir):
+        return EXIT_USAGE
+    try:
+        result = fa.build_artifact(snapshot, base_date=args.base_date, lag=args.lag)
+    except (bt.SnapshotError, AggregationError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_INPUT
+    except (ValueError, OverflowError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    run_name = f"base-{result['base_date']}-lag{args.lag}"
+    target = out_dir / result["input"]["snapshot_id"] / run_name
+    target.mkdir(parents=True, exist_ok=True)
+    json_path = target / "forecast_artifact.json"
+    md_path = target / "forecast_artifact.md"
+    json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
+    md_path.write_text(fa.render_markdown(result), encoding="utf-8", newline="\n")
+    s = result["summary"]
+    print(
+        f"status: {result['status']} baseDate={result['base_date']} "
+        f"cutoff={result['information_cutoff']} modelVersion=null"
+    )
+    print(
+        f"series={s['series']} with_predictions={s['series_with_predictions']} "
+        f"points={s['prediction_points']} no_result={s['no_result_reasons']}"
+    )
+    print(
+        f"input last source date={result['input']['last_source_date']} "
+        f"(cutoff is {result['input']['cutoff_days_after_last_source_date']} day(s) after)"
+    )
+    print(f"json: {json_path}")
+    print(f"markdown: {md_path}")
+    return EXIT_OK
+
+
 def run(args: argparse.Namespace) -> int:
     # Imported lazily so other commands never load the experiment code.
     from agrihungry_ml.models import backtest as bt
@@ -76,8 +157,7 @@ def run(args: argparse.Namespace) -> int:
         return EXIT_USAGE
     snapshot = args.snapshot_dir.resolve()
     out_dir = args.out_dir.resolve()
-    if out_dir == snapshot or snapshot in out_dir.parents:
-        print("error: --out-dir must not be inside the snapshot directory", file=sys.stderr)
+    if not _outside_snapshot(snapshot, out_dir):
         return EXIT_USAGE
     kwargs = {}
     if args.train_end:

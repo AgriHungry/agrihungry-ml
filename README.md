@@ -20,6 +20,7 @@ KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](do
 가격 데이터 계약 — Notion 결정 상태와 저장소 대조: [docs/price-data-contract.md](docs/price-data-contract.md)
 가격 입출력 — BE 병합 스키마와 ML 필드 대응·열린 차이: [docs/price-contract-reconciliation.md](docs/price-contract-reconciliation.md)
 예측 선택·수용 정책(SCRUM-44, 잠정): [docs/scrum44-selection-policy.md](docs/scrum44-selection-policy.md)
+모델 결과 산출물·인수 근거(SCRUM-70): [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
 ## 요구 사항
@@ -138,6 +139,18 @@ uv run agrihungry-ml baseline-compare --snapshot-dir data/processed/frozen/scrum
 - 설계·결과·한계: [docs/scrum68-baseline-comparison.md](docs/scrum68-baseline-comparison.md). 최종 모델 선택이 아닙니다.
 - 조합(지역×품목×단위)별 분할 coverage(`series_coverage`), 조합별 타깃·공통 채점 n(`runs[].scored_by_series`),
   기록된 누수 경계(`runs[].leakage_checks`)와 horizon별 실제 검증 창도 함께 씁니다: [docs/scrum67-time-series-validation.md](docs/scrum67-time-series-validation.md).
+
+### 오프라인 예측 산출물 (SCRUM-70, 서비스 결과 아님)
+
+```powershell
+uv run agrihungry-ml forecast-artifact --snapshot-dir data/processed/frozen/scrum39_20261130_market_v1 --base-date 2026-11-30
+```
+
+- 고정 표본에 persistence와 [SCRUM-44 잠정 정책](docs/scrum44-selection-policy.md)을 적용해 한 `baseDate`의 h 1·7·14·28 결과를
+  `reports/forecast_artifact/<snapshot-id>/base-<날짜>-lag<n>/forecast_artifact.{json,md}`(git 무시)에 씁니다. `modelVersion`·`generatedAt`·
+  `interval`·예측구간은 `null`이며 DB 적재용 배치가 아닙니다. 1년 예측은 지원하지 않습니다.
+- 로컬 파일만 읽고 표본 체크섬을 검증합니다. 종료 코드: 0 완료, 2 사용법 오류, 3 표본 없음·체크섬 불일치·불변식 위반.
+- 근거·한계·남은 결정: [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md).
 
 ### 로컬 MySQL 설정 점검 (기본: 연결하지 않음) / 읽기 전용 연결 점검 (`--connect`)
 

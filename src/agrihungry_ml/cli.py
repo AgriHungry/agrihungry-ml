@@ -318,5 +318,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return collect_cli.run_freeze(args)
     if args.command == "baseline-compare":
         return experiment_cli.run(args)
+    if args.command == "forecast-artifact":
+        return experiment_cli.run_artifact(args)
     parser.print_help(sys.stderr)
     return EXIT_USAGE
