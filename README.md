@@ -10,6 +10,7 @@ AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입�
 >   **4년 요청 구간을 받았다는 뜻이지 4년 밀집 이력이 아닙니다**(계절 품종). 결과와 고정 표본:
 >   [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md). 데이터 파일은 git 무시이며 저장소에 없습니다.
 > - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 최종 지원 품목/`itemId`가 아닙니다.
+> - `forecast-batch`는 그 오프라인 산출물의 로컬 실행 기록(중복 실행·실패·신선도 경계)일 뿐이며 서비스 배치가 아닙니다(SCRUM-72).
 > - 운영 모델·DB 적재는 없습니다. `baseline-compare`는 고정 표본에 대한 오프라인 기준 모델 비교 실험(SCRUM-43/68 탐색)일 뿐이며,
 >   모델 선택·학습은 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
@@ -21,6 +22,7 @@ KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](do
 가격 입출력 — BE 병합 스키마와 ML 필드 대응·열린 차이: [docs/price-contract-reconciliation.md](docs/price-contract-reconciliation.md)
 예측 선택·수용 정책(SCRUM-44, 잠정): [docs/scrum44-selection-policy.md](docs/scrum44-selection-policy.md)
 모델 결과 산출물·인수 근거(SCRUM-70): [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md)
+예측 배치 로컬 실행 기록(SCRUM-72): [docs/scrum72-batch-foundation.md](docs/scrum72-batch-foundation.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
 ## 요구 사항
@@ -151,6 +153,18 @@ uv run agrihungry-ml forecast-artifact --snapshot-dir data/processed/frozen/scru
   `interval`·예측구간은 `null`이며 DB 적재용 배치가 아닙니다. 1년 예측은 지원하지 않습니다.
 - 로컬 파일만 읽고 표본 체크섬을 검증합니다. 종료 코드: 0 완료, 2 사용법 오류, 3 표본 없음·체크섬 불일치·불변식 위반.
 - 근거·한계·남은 결정: [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md).
+
+### 오프라인 예측 실행 기록 (SCRUM-72, 서비스 배치 아님)
+
+```powershell
+uv run agrihungry-ml forecast-batch --snapshot-dir data/processed/frozen/scrum39_20261130_market_v1 --base-date 2026-12-03
+```
+
+- 위 산출물을 `(baseDate, lag)` 슬롯마다 한 번 실행하고 `reports/forecast_batch/`(git 무시)에 추가 전용 기록을 남깁니다. 입력·코드가
+  같으면 재실행은 쓰지 않고 기존 결과를 확인하며, 실패는 고정 코드로 기록합니다. 끝나지 않은 시도는 슬롯을 막고 자동으로 지우지 않습니다.
+- 네트워크·DB를 쓰지 않으며 BE `batch_key`·`model_version`·배치 상태가 아닙니다.
+- 종료 코드: 0 완료(또는 이미 완료), 2 사용법 오류, 3 시도 실패·기록 불일치, 4 완료했지만 예측 0건, 5 끝나지 않은 시도가 슬롯 점유.
+- 경계·재현·남은 결정: [docs/scrum72-batch-foundation.md](docs/scrum72-batch-foundation.md).
 
 ### 로컬 MySQL 설정 점검 (기본: 연결하지 않음) / 읽기 전용 연결 점검 (`--connect`)
 
