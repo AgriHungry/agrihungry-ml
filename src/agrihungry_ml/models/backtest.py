@@ -100,13 +100,20 @@ def snapshot_hashes(snapshot_dir: Path) -> dict[str, str]:
     return {p.name: sha256_file(p) for p in sorted(snapshot_dir.iterdir()) if p.is_file()}
 
 
-def load_snapshot(snapshot_dir: Path) -> Snapshot:
-    """Read the frozen MARKET snapshot without modifying it and verify its checksums."""
+def load_snapshot(snapshot_dir: Path, *, require_str_snapshot_id: bool = False) -> Snapshot:
+    """Read the frozen MARKET snapshot without modifying it and verify its checksums.
+
+    With ``require_str_snapshot_id`` the manifest's ``snapshot_id`` must already be a string
+    (``INVALID_SNAPSHOT_ID`` otherwise) instead of being converted with ``str()``. Default off,
+    so existing commands keep their behaviour.
+    """
     manifest_path = snapshot_dir / MANIFEST_FILE
     rows_path = snapshot_dir / ROWS_FILE
     if not manifest_path.is_file() or not rows_path.is_file():
         raise SnapshotError("SNAPSHOT_FILES_MISSING")
     manifest = json.loads(manifest_path.read_bytes().decode("utf-8"))
+    if require_str_snapshot_id and not isinstance(manifest.get("snapshot_id"), str):
+        raise SnapshotError("INVALID_SNAPSHOT_ID")
     hashes = snapshot_hashes(snapshot_dir)
     for name, expected in manifest.get("outputs_sha256", {}).items():
         if hashes.get(name) != expected:

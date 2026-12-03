@@ -1,5 +1,5 @@
-"""Offline commands on a frozen MARKET snapshot: ``baseline-compare``, ``forecast-artifact``
-and ``forecast-batch``.
+"""Offline commands on a frozen MARKET snapshot: ``baseline-compare``, ``long-horizon-compare``,
+``forecast-artifact`` and ``forecast-batch``.
 
 Reads only local files (no network, no credentials, no database) and writes aggregate
 results to ``--out-dir`` (git-ignored ``reports/`` by default). The snapshot is never
@@ -9,6 +9,7 @@ modified; its checksums are verified against its manifest before and after the r
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections import Counter
 from datetime import date
@@ -23,6 +24,7 @@ EXIT_SLOT_BUSY = 5  # forecast-batch: another attempt holds the slot
 DEFAULT_OUT_DIR = Path("reports/baseline_comparison")
 DEFAULT_ARTIFACT_DIR = Path("reports/forecast_artifact")
 DEFAULT_LEDGER_DIR = Path("reports/forecast_batch")
+DEFAULT_LONG_HORIZON_DIR = Path("reports/long_horizon")
 
 
 def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -92,9 +94,38 @@ def _add_batch_parser(subparsers: argparse._SubParsersAction) -> None:  # type: 
     )
 
 
+def _add_long_horizon_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    p = subparsers.add_parser(
+        "long-horizon-compare",
+        help="Offline weekly h=7..364 and h=365 post-hoc check of persistence vs seasonal naive.",
+        description=(
+            "Score persistence and seasonal naive on the latest-year test targets of a frozen "
+            "MARKET snapshot at weekly horizons 7..364 and 365 (origin = target - h, history "
+            "capped to the 3-year window, observations <= cutoff only) and write "
+            "long_horizon.{json,md}. Offline evaluation only: no forecast, no service output. "
+            "Exit status: 0 done, 2 usage error, 3 snapshot missing/checksum mismatch, unsafe "
+            "manifest snapshot_id (nothing written), or a lag whose leakage check is not ok "
+            "(including zero tasks; outputs are still written for inspection)."
+        ),
+    )
+    p.add_argument("--snapshot-dir", type=Path, required=True, help="Frozen snapshot directory.")
+    p.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_LONG_HORIZON_DIR,
+        help=f"Output directory (default: {DEFAULT_LONG_HORIZON_DIR}).",
+    )
+    p.add_argument(
+        "--lags",
+        default=None,
+        help="Comma-separated availability lags in days; first is primary (default 1,3).",
+    )
+
+
 def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     _add_artifact_parser(subparsers)
     _add_batch_parser(subparsers)
+    _add_long_horizon_parser(subparsers)
     p = subparsers.add_parser(
         "baseline-compare",
         help="Offline baseline forecast comparison on a frozen MARKET snapshot (opt-in).",
@@ -142,6 +173,33 @@ def _outside_snapshot(snapshot: Path, out_dir: Path, option: str = "--out-dir") 
         print(f"error: {option} must not be inside the snapshot directory", file=sys.stderr)
         return False
     return True
+
+
+_SAFE_SNAPSHOT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
+
+def _snapshot_output_dir(out_dir: Path, snapshot: Path, snapshot_id: object) -> Path | None:
+    """``out_dir / snapshot_id`` if it is a direct child of ``out_dir`` and outside the snapshot.
+
+    The manifest's ``snapshot_id`` is not checked by the snapshot loader, so it must not be
+    trusted as a path component: separators, ``..``, drive or reserved names, and names that
+    the OS would rewrite (for example trailing dots on Windows) are rejected.
+    """
+    if not isinstance(snapshot_id, str) or not _SAFE_SNAPSHOT_ID.fullmatch(snapshot_id):
+        return None
+    if snapshot_id.endswith(".") or snapshot_id.split(".")[0].upper() in _RESERVED_NAMES:
+        return None
+    target = (out_dir / snapshot_id).resolve()
+    if target.parent != out_dir or target.name != snapshot_id:
+        return None
+    if target == snapshot or snapshot in target.parents or target in snapshot.parents:
+        return None
+    return target
 
 
 def run_artifact(args: argparse.Namespace) -> int:
@@ -237,6 +295,56 @@ def run_batch(args: argparse.Namespace) -> int:
         f"points={f['prediction_points']} without={f['producing_series_without_predictions']}"
     )
     return EXIT_NO_PREDICTIONS if result["outcome"] == fb.COMPLETED_NO_PREDICTIONS else EXIT_OK
+
+
+def run_long_horizon(args: argparse.Namespace) -> int:
+    # Imported lazily so other commands never load the experiment code.
+    from agrihungry_ml.models import backtest as bt
+    from agrihungry_ml.models import long_horizon as lh
+    from agrihungry_ml.preprocessing.region_daily import AggregationError
+
+    try:
+        lags = _ints(args.lags) if args.lags else bt.DEFAULT_LAGS
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    snapshot = args.snapshot_dir.resolve()
+    out_dir = args.out_dir.resolve()
+    if not _outside_snapshot(snapshot, out_dir):
+        return EXIT_USAGE
+    try:
+        result = lh.run_experiment(snapshot, lags=lags)
+    except (bt.SnapshotError, AggregationError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_INPUT
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    target = _snapshot_output_dir(out_dir, snapshot, result["input"]["snapshot_id"])
+    if target is None:
+        print("error: INVALID_SNAPSHOT_ID", file=sys.stderr)
+        return EXIT_INPUT
+    target.mkdir(parents=True, exist_ok=True)
+    json_path = target / "long_horizon.json"
+    md_path = target / "long_horizon.md"
+    json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
+    md_path.write_text(lh.render_markdown(result), encoding="utf-8", newline="\n")
+    print(f"snapshot: {result['input']['snapshot_id']} rows={result['input']['market_rows']}")
+    for r in result["runs"]:
+        lc = r["leakage_checks"]
+        reason = f" ({lc['not_ok_reason']})" if lc["not_ok_reason"] else ""
+        print(
+            f"lag {r['lag_days']}: tasks={r['tasks']} common rows={r['common_rows']} "
+            f"leakage ok={lc['ok']}{reason}"
+        )
+    print(f"json: {json_path}")
+    print(f"markdown: {md_path}")
+    print("note: offline post-hoc evaluation only; snapshot checksums unchanged after run.")
+    if not all(r["leakage_checks"]["ok"] for r in result["runs"]):
+        print("error: LEAKAGE_CHECK_NOT_OK", file=sys.stderr)
+        return EXIT_INPUT
+    return EXIT_OK
 
 
 def run(args: argparse.Namespace) -> int:
