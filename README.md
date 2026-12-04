@@ -22,6 +22,8 @@ KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](do
 가격 입출력 — BE 병합 스키마와 ML 필드 대응·열린 차이: [docs/price-contract-reconciliation.md](docs/price-contract-reconciliation.md)
 예측 선택·수용 정책(SCRUM-44, 잠정): [docs/scrum44-selection-policy.md](docs/scrum44-selection-policy.md)
 모델 결과 산출물·인수 근거(SCRUM-70): [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md)
+1년 주별 틀·신선도 대조(SCRUM-70): [docs/scrum70-year-artifact.md](docs/scrum70-year-artifact.md)
+1년 주별 예측 후보·시간순 검증(SCRUM-70, 채택 안 됨): [docs/scrum70-year-candidate.md](docs/scrum70-year-candidate.md)
 예측 배치 로컬 실행 기록(SCRUM-72): [docs/scrum72-batch-foundation.md](docs/scrum72-batch-foundation.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
@@ -153,6 +155,29 @@ uv run agrihungry-ml forecast-artifact --snapshot-dir data/processed/frozen/scru
   `interval`·예측구간은 `null`이며 DB 적재용 배치가 아닙니다. 1년 예측은 지원하지 않습니다.
 - 로컬 파일만 읽고 표본 체크섬을 검증합니다. 종료 코드: 0 완료, 2 사용법 오류, 3 표본 없음·체크섬 불일치·불변식 위반.
 - 근거·한계·남은 결정: [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md).
+
+### 1년 주별 틀 (SCRUM-70, 1년 예측 아님)
+
+```powershell
+uv run agrihungry-ml forecast-year-artifact --snapshot-dir data/processed/frozen/scrum39_20261130_market_v1 --base-date 2026-11-30
+```
+
+- 한 `baseDate`의 52주 대상일을 `reports/forecast_year_artifact/<snapshot-id>/base-<날짜>-lag<n>/`(git 무시)에 씁니다. 값은 잠정 정책이
+  수용하는 h 7·14·28에만 있고 **나머지 49주와 모든 예측구간은 `null`**입니다. 1년 예측 상태는 `UNMET`입니다.
+- 종료 코드: 0 완료(값이 없어도), 2 사용법 오류, 3 표본 없음·체크섬 불일치·불변식 위반.
+- 근거·7일 신선도 대조·남은 작업: [docs/scrum70-year-artifact.md](docs/scrum70-year-artifact.md).
+
+### 1년 주별 예측 후보와 시간순 검증 (SCRUM-70, 채택 안 됨)
+
+```powershell
+uv run agrihungry-ml forecast-year-candidate --snapshot-dir data/processed/frozen/scrum39_20261130_market_v1 --base-date 2026-11-30
+```
+
+- persistence와 seasonal naive 중 품목·구간별로 1년 이전 표적에서 선택한 값을 52주에 냅니다. 이어지는 1년의 holdout 평가를 함께
+  `reports/forecast_year_candidate/<snapshot-id>/base-<날짜>-lag<n>/`(git 무시)에 씁니다. **상태는 `NOT_ACCEPTED`**이며 예측구간·
+  `modelVersion`은 `null`입니다.
+- 종료 코드: 0 완료, 2 사용법 오류, 3 표본 없음·체크섬 불일치·불변식 위반·누수 검사 불합격(선택·평가 표본 0 포함).
+- 설계·표본 수·오차·채택 불가 이유: [docs/scrum70-year-candidate.md](docs/scrum70-year-candidate.md).
 
 ### 오프라인 예측 실행 기록 (SCRUM-72, 서비스 배치 아님)
 
