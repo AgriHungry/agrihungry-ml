@@ -1,5 +1,6 @@
 """Offline commands on a frozen MARKET snapshot: ``baseline-compare``, ``long-horizon-compare``,
-``forecast-artifact``, ``forecast-year-artifact`` and ``forecast-batch``.
+``forecast-artifact``, ``forecast-year-artifact``, ``forecast-year-candidate`` and
+``forecast-batch``.
 
 Reads only local files (no network, no credentials, no database) and writes aggregate
 results to ``--out-dir`` (git-ignored ``reports/`` by default). The snapshot is never
@@ -26,6 +27,7 @@ DEFAULT_ARTIFACT_DIR = Path("reports/forecast_artifact")
 DEFAULT_LEDGER_DIR = Path("reports/forecast_batch")
 DEFAULT_YEAR_ARTIFACT_DIR = Path("reports/forecast_year_artifact")
 DEFAULT_LONG_HORIZON_DIR = Path("reports/long_horizon")
+DEFAULT_YEAR_CANDIDATE_DIR = Path("reports/forecast_year_candidate")
 
 
 def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -153,9 +155,41 @@ def _add_year_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  
     )
 
 
+def _add_year_candidate_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    p = subparsers.add_parser(
+        "forecast-year-candidate",
+        help="Offline 52-week candidate for one base date, checked in time order (not accepted).",
+        description=(
+            "Write year_candidate.{json,md}: candidate values for 52 weekly target dates after "
+            "one base date, chosen per item unit and horizon band between persistence and "
+            "seasonal naive on data up to one year before the information cutoff, and scored on "
+            "the year after it. Nothing after base date - lag is read. NOT accepted, validated "
+            "or loadable as a service batch: modelVersion and interval bounds are null. Exit "
+            "status: 0 done, 2 usage error, 3 snapshot missing/checksum mismatch/invariant "
+            "violation/unsafe manifest snapshot_id (nothing written), or the leakage check is "
+            "not ok, including nothing to select or score (outputs are still written)."
+        ),
+    )
+    p.add_argument("--snapshot-dir", type=Path, required=True, help="Frozen snapshot directory.")
+    p.add_argument("--base-date", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
+    p.add_argument(
+        "--lag",
+        type=int,
+        default=1,
+        help="Availability lag in days; cutoff = base date - lag (default: 1, provisional).",
+    )
+    p.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_YEAR_CANDIDATE_DIR,
+        help=f"Output directory (default: {DEFAULT_YEAR_CANDIDATE_DIR}).",
+    )
+
+
 def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     _add_artifact_parser(subparsers)
     _add_year_artifact_parser(subparsers)
+    _add_year_candidate_parser(subparsers)
     _add_batch_parser(subparsers)
     _add_long_horizon_parser(subparsers)
     p = subparsers.add_parser(
@@ -325,6 +359,61 @@ def run_year_artifact(args: argparse.Namespace) -> int:
     )
     print(f"json: {json_path}")
     print(f"markdown: {md_path}")
+    return EXIT_OK
+
+
+def run_year_candidate(args: argparse.Namespace) -> int:
+    # Imported lazily so other commands never load the experiment code.
+    from agrihungry_ml.models import backtest as bt
+    from agrihungry_ml.models import year_candidate as yc
+    from agrihungry_ml.preprocessing.region_daily import AggregationError
+
+    snapshot = args.snapshot_dir.resolve()
+    out_dir = args.out_dir.resolve()
+    if not _outside_snapshot(snapshot, out_dir):
+        return EXIT_USAGE
+    try:
+        result = yc.build_year_candidate(snapshot, base_date=args.base_date, lag=args.lag)
+    except (bt.SnapshotError, AggregationError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_INPUT
+    except (ValueError, OverflowError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    snapshot_target = _snapshot_output_dir(out_dir, snapshot, result["input"]["snapshot_id"])
+    if snapshot_target is None:
+        print("error: INVALID_SNAPSHOT_ID", file=sys.stderr)
+        return EXIT_INPUT
+    target = snapshot_target / f"base-{result['base_date']}-lag{args.lag}"
+    target.mkdir(parents=True, exist_ok=True)
+    json_path = target / "year_candidate.json"
+    md_path = target / "year_candidate.md"
+    json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
+    md_path.write_text(yc.render_markdown(result), encoding="utf-8", newline="\n")
+    s = result["summary"]
+    ev = result["evaluation"]
+    lc = ev["leakage_checks"]
+    print(
+        f"status: {result['status']} {result['result_status']} baseDate={result['base_date']} "
+        f"cutoff={result['information_cutoff']} modelVersion=null"
+    )
+    print(
+        f"series={s['series']} with_candidate_values={s['series_with_candidate_values']} "
+        f"slots={s['slots']} with_value={s['slots_with_candidate_value']} "
+        f"without={s['slots_without_value_by_reason']}"
+    )
+    print(
+        f"selection targets <= {ev['selection_cutoff']}; holdout targets "
+        f"{ev['holdout_target_window'][0]}..{ev['holdout_target_window'][1]}; tasks "
+        f"{lc['selection_tasks']}/{lc['holdout_tasks']}; leakage ok={lc['ok']}"
+    )
+    print(f"acceptance: {result['acceptance']['status']}")
+    print(f"json: {json_path}")
+    print(f"markdown: {md_path}")
+    if not lc["ok"]:
+        print("error: LEAKAGE_CHECK_NOT_OK", file=sys.stderr)
+        return EXIT_INPUT
     return EXIT_OK
 
 

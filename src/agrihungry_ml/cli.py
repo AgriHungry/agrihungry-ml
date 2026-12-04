@@ -322,6 +322,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run_artifact(args)
     if args.command == "forecast-year-artifact":
         return experiment_cli.run_year_artifact(args)
+    if args.command == "forecast-year-candidate":
+        return experiment_cli.run_year_candidate(args)
     if args.command == "forecast-batch":
         return experiment_cli.run_batch(args)
     if args.command == "long-horizon-compare":

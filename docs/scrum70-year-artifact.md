@@ -6,6 +6,9 @@
 > 작성 Claude Code (Orca task_41e79c57837b) · 브랜치 `feat/SCRUM-70-year-artifact`, 기준 origin/dev `68e71d9`.
 > KAMIS 호출 0, DB·서버 연결 0, 표본은 복사본을 읽기 전용으로 사용, Notion·Jira·BE·FE는 읽기만 함.
 
+> 후속(2026-12-04): 52주에 값을 낸 **채택되지 않은** 후보와 시간순 검증은 [scrum70-year-candidate.md](scrum70-year-candidate.md).
+> 아래의 49주 `null` 틀과 `UNMET`은 그대로입니다.
+
 ## 1. 착수 전에 확인한 기존 작업
 
 | 확인 | 내용 | 이번에 중복하지 않은 것 |
