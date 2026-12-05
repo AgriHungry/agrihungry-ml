@@ -21,6 +21,7 @@ KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](do
 가격 데이터 계약 — Notion 결정 상태와 저장소 대조: [docs/price-data-contract.md](docs/price-data-contract.md)
 가격 입출력 — BE 병합 스키마와 ML 필드 대응·열린 차이: [docs/price-contract-reconciliation.md](docs/price-contract-reconciliation.md)
 예측 선택·수용 정책(SCRUM-44, 잠정): [docs/scrum44-selection-policy.md](docs/scrum44-selection-policy.md)
+초기 실측 카탈로그·지역×품목 인계(SCRUM-69, 권고·승인 전): [docs/scrum69-actual-catalog-handoff.md](docs/scrum69-actual-catalog-handoff.md)
 모델 결과 산출물·인수 근거(SCRUM-70): [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md)
 1년 주별 틀·신선도 대조(SCRUM-70): [docs/scrum70-year-artifact.md](docs/scrum70-year-artifact.md)
 1년 주별 예측 후보·시간순 검증(SCRUM-70, 채택 안 됨): [docs/scrum70-year-candidate.md](docs/scrum70-year-candidate.md)
