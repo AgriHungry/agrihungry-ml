@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from agrihungry_ml import __version__, collect_cli, experiment_cli, handoff_cli
+from agrihungry_ml import __version__, collect_cli, daily_cli, experiment_cli, handoff_cli
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
 
 if TYPE_CHECKING:
@@ -130,6 +130,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--send", action="store_true", help="Actually send the request (default: plan only)."
     )
     collect_cli.add_parsers(subparsers)
+    daily_cli.add_parser(subparsers)
     experiment_cli.add_parser(subparsers)
     handoff_cli.add_parser(subparsers)
     return parser
@@ -313,6 +314,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _kamis_probe(args)
     if args.command == "kamis-collect":
         return collect_cli.run_collect(args)
+    if args.command == "kamis-daily":
+        return daily_cli.run_daily(args)
     if args.command == "kamis-report":
         return collect_cli.run_report(args)
     if args.command == "kamis-freeze-market":
