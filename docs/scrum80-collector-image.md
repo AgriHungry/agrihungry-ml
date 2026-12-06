@@ -66,24 +66,36 @@ docker run --rm -e KAMIS_CERT_KEY -e KAMIS_CERT_ID \
 
 | 코드 | 의미 | 호출자 동작 |
 | --- | --- | --- |
-| 0 | 수집 완료, 고정 표본 생성, 시장 행 ≥ 1 | BE 적재 실행 |
-| 10 | 적재할 것 없음: 수집은 완료됐지만 시장 행 0건(주말·공휴일 등, 표본은 생성됨), 또는 `--start`가 `--end`보다 늦어 요청 없이 종료(이미 최신) | 정상으로 취급, 적재 생략 |
+| 0 | 수집 완료, 고정 표본 생성, **유효 MARKET 관측 ≥ 1**(`market_observations`) | BE 적재 실행 |
+| 10 | 적재할 것 없음: 수집은 완료됐지만 유효 시장 관측 0건(행 없음, 가격이 모두 `-`, 구간 밖 행만 와서 전부 격리 등. 표본은 생성됨), 또는 `--start`가 `--end`보다 늦어 요청 없이 종료(이미 최신) | 정상으로 취급, 적재 생략 |
 | 1 | 인증 변수 없음(요청 0건) | 실패 |
 | 2 | 사용법 오류(`--end`가 오늘 이상, 알 수 없는 품목 등) 또는 run 폴더가 이미 있음 | 실패 |
-| 3 | 수집 중단·실패(source 200/900, 형태 불명, TLS, 재시도 소진 등)·산출물 검증 실패·예기치 못한 오류 | 실패, 적재 금지 |
+| 3 | 수집 중단·실패(source 200/900, 형태 불명, TLS, 재시도 소진 등)·산출물 검증 실패·예기치 못한 오류(함수 전체에서 잡아 예외 문구 없이 3과 요약 한 줄) | 실패, 적재 금지 |
 | 5 | 수집 미완료(요청 예산 소진 또는 Retry-After 대기 연기) | 실패, 적재 금지 |
 
 기존 코드와의 관계: 0·1·2·3·5는 `kamis-collect`와 같은 뜻이고 10은 `kamis-daily`만 씁니다. 다른 명령에서 10을 쓰는 곳은 없습니다
 (`check-config`·`kamis-probe`·`check-db-config`·`kamis-collect`·`kamis-freeze-market`는 0~5 범위).
 `--start > --end`를 사용법 오류가 아니라 10으로 한 것은 "DB 최신일 다음 날"이 어제보다 늦어지는 정상적인 날을 호출자가 오류로 오인하지 않게 하기 위해서입니다. 요약의 `reason`이 `START_AFTER_END`입니다.
 
+**0/10 기준: 시장 행 수가 아니라 유효 관측 수.** BE 적재기는 가격이 `-`(`DASH`)인 시장 행을 거부하지 않고 그 날짜를 `MISSING`으로
+저장하며, 한 번 저장된 날짜는 값이 달라진 재입력을 거부합니다(`UNAPPROVED_ACTUAL_CHANGE`). KAMIS의 전날 값 공표 시각이 확인되지 않았으므로,
+유효 관측이 하나도 없는 표본을 적재하면 아직 공표 전이었을 뿐인 날짜가 `MISSING`으로 굳을 수 있습니다. 그래서 `market_observations ≥ 1`일 때만 0이고,
+행은 있어도(`market_rows ≥ 1`, 전부 `-`) 관측이 0이면 10(`NO_MARKET_OBSERVATIONS`)입니다. 다음 날 실행이 같은 날짜를 다시 받습니다.
+
+**구간 밖 행만 온 경우.** 하루 요청에 KAMIS가 넓은 구간을 돌려주는 것은 알려진 원본 동작이고(`kamis-source-contract.md` 8.2) 구간 밖 행은
+`QUARANTINE_OUT_OF_REQUEST_RANGE`로 격리됩니다. 관측이 0인데 이 격리가 1건 이상이면 종료 코드는 10을 유지하되 요약 `reason`에
+`NO_VALID_MARKET_OBSERVATIONS_OUT_OF_REQUEST_RANGE_ROWS_QUARANTINED`를 적어 "행 자체가 없음"과 구분합니다(실패로 올리지 않음: 주말 요청의 정상 동작과 겹치므로).
+
+**argparse 오류**(형식이 틀린 `--start`/`--end`, 필수 `--out-root` 누락)는 argparse 동작대로 stdout이 비고 종료 코드 2입니다. 요약 JSON이 없습니다.
+
 ### 3.3 출력과 산출물
 
-stdout은 **한 줄 JSON**입니다. 키: `command`, `status`, `start`, `end`, `queries`, `complete`, `run_id`, `snapshot`, `market_rows`,
-`exit_code`, 상황에 따라 `collect_status`, `reason`. 가격값·인증값·예외 문구는 없습니다. 진단은 stderr에 고정 코드로만 나옵니다.
-`status`: `SNAPSHOT_CREATED`, `NO_MARKET_ROWS`, `NOTHING_TO_COLLECT`, `INCOMPLETE`, `STOPPED`, `FAILED`, `USAGE_ERROR`, `MISSING_CREDENTIALS`.
+stdout은 **한 줄 JSON**입니다. 키: `command`, `status`, `start`, `end`, `queries`, `complete`, `run_id`, `snapshot`, `market_rows`(가격 `-` 행 포함),
+`market_observations`(유효 관측, 0/10 기준), `exit_code`, 상황에 따라 `collect_status`, `reason`, 그리고 수집이 완료된 경우
+`market_quarantined`(격리된 시장 행 수)·`market_quarantined_by_reason`(사유별 건수, 값 없음; 기존 `manifest.json`의 `counts`에서 읽음). 가격값·인증값·예외 문구는 없습니다. 진단은 stderr에 고정 코드로만 나옵니다.
+`status`: `SNAPSHOT_CREATED`, `NO_MARKET_OBSERVATIONS`(이전 이름 `NO_MARKET_ROWS`), `NOTHING_TO_COLLECT`, `INCOMPLETE`, `STOPPED`, `FAILED`, `USAGE_ERROR`, `MISSING_CREDENTIALS`.
 
-`<out-root>/` 아래, run 이름 `daily_<시작일>_<종료일>_<UTC 실행시각>`(예: `daily_20261205_20261205_20261206T150500Z`):
+`<out-root>/` 아래, run 이름 `daily_<시작일>_<종료일>_<UTC 실행시각>`(예: 기본 실행(어제 KST=12-05, UTC 12-06 03:05에 실행)이면 `daily_20261205_20261205_20261206T030500Z`):
 
 | 위치 | 내용 |
 | --- | --- |
@@ -92,7 +104,8 @@ stdout은 **한 줄 JSON**입니다. 키: `command`, `status`, `start`, `end`, `
 | `frozen/<run_id>/` | **BE가 읽는 고정 표본**: `manifest.json`, `market_rows.csv`, `market_observations.csv` |
 
 run 폴더는 실행마다 새로 만들고, 네 폴더 중 하나라도 이미 있으면 덮어쓰지 않고 종료 코드 2로 실패합니다. 미완료 run의 재개는
-이 명령의 범위가 아닙니다(다음 날 새 run이 다시 받습니다). 산출물에는 가격 원값이 들어 있으므로 저장소에 올리지 않습니다.
+이 명령의 범위가 아닙니다(다음 날 새 run이 다시 받습니다). 미완료·중단 run에는 `processed/`·`reports/`가 생기지 않으며
+(정규화는 수집 완료 뒤에만 실행), 그 진단은 `kamis-report`로 `runs/<run_id>`를 읽어 합니다. 산출물에는 가격 원값이 들어 있으므로 저장소에 올리지 않습니다.
 
 ## 4. 호출자가 지켜야 할 것
 
@@ -101,6 +114,10 @@ run 폴더는 실행마다 새로 만들고, 네 폴더 중 하나라도 이미 
 3. 정지 조건(200/900 등)은 같은 날 자동 재시도하지 않는 것이 수집기의 규칙입니다. 원인 확인 전에는 반복 실행하지 마십시오.
 4. 요청 한도를 위해 같은 날 중복 실행(동시 실행 포함)을 피합니다. 예약 쪽에서 잠금을 두십시오(이 명령은 잠금이 없음).
 5. 동결 표본 `frozen/<run_id>` 이름이 표본 ID입니다. 적재 실행에는 이 경로를 그대로 넘깁니다.
+6. **종료 코드로 판정합니다.** 요약 JSON은 0·10이 아닐 때 없을 수 있습니다(argparse 오류 2, 프로세스 강제 종료 등). 로그에 남는 stdout은 참고용입니다.
+7. `docker run --init`을 권장합니다. 컨테이너의 PID 1은 기본 신호 처리가 없어 SIGTERM이 무시될 수 있습니다.
+8. 겹쳐 실행하지 않습니다(잠금은 호출자 몫, 위 4번).
+9. 실패한 run 폴더(`runs/`의 중단·미완료분 등)는 계속 쌓이므로 호출자가 보관 기간을 정해 정리합니다. 이 명령은 지우지 않습니다.
 
 ## 5. 알려진 한계
 
@@ -110,6 +127,9 @@ run 폴더는 실행마다 새로 만들고, 네 폴더 중 하나라도 이미 
 - 예약·알림·잠금·로그 보관·DB 적재·이미지 배포는 이 저장소 밖입니다.
 - 이 장비에서는 Docker 데몬이 꺼져 있어 이미지 빌드를 실행하지 못했습니다. 빌드와 `--help`·인증 없음 종료 코드 확인은 CI가 합니다.
 - 카탈로그는 잠정 표본 정의이며 내용은 바꾸지 않았습니다([SCRUM-69](scrum69-actual-catalog-handoff.md)).
+
+- **부분 공표**: 실행 시점에 일부 지역·시장만 올라와 있으면 그 상태로 수집·적재되고, 적재된 날짜는 다시 수집되지 않습니다(구간이 "DB 최신일 다음 날"부터라서).
+  이를 줄이는 것은 호출자의 실행 시각 선택입니다. 유효 관측 기준(0/10)은 "하나도 없음"만 막을 뿐 "일부만 있음"은 막지 못합니다.
 
 ## 6. 검증
 

@@ -23,12 +23,12 @@ from typing import Any
 
 from agrihungry_ml.config import EnvFileNotFoundError, load_config
 
-EXIT_READY = 0  # snapshot created, at least one market row
+EXIT_READY = 0  # snapshot created, at least one valid MARKET observation
 EXIT_MISSING = 1  # credentials missing (no request was sent)
 EXIT_USAGE = 2
 EXIT_FAILED = 3  # collection stopped / invalid evidence / freeze failed
 EXIT_INCOMPLETE = 5  # request budget reached or retry deferred
-EXIT_NOTHING_TO_LOAD = 10  # nothing to load: no market rows, or no day left to collect
+EXIT_NOTHING_TO_LOAD = 10  # nothing to load: no valid MARKET observation, or no day left
 
 KST = timezone(timedelta(hours=9), "KST")
 DEFAULT_CATALOG = Path("config/kamis_sample_catalog.json")
@@ -48,9 +48,12 @@ def add_parser(subparsers: Any) -> None:
             "is complete freeze the MARKET snapshot the BE reads. This command ALWAYS sends "
             "requests. Resuming an incomplete run is not part of it: the next day's run "
             "collects again. stdout is one JSON line without price values. Exit status: "
-            "0 snapshot created (market rows >= 1), 10 nothing to load (collection complete "
-            "with 0 market rows, or --start after --end so no request is made), 5 incomplete, "
-            "3 stopped/failed, 1 missing credentials, 2 usage error or run directory exists."
+            "0 snapshot created (valid market observations >= 1), 10 nothing to load "
+            "(collection complete with 0 valid market observations, e.g. only '-' prices, or "
+            "--start after --end so no request is made), 5 incomplete, 3 stopped/failed/"
+            "unexpected error, 1 missing credentials, 2 usage error or run directory exists. "
+            "Malformed --start/--end or a missing --out-root is an argparse error: exit 2 with "
+            "an empty stdout."
         ),
     )
     daily.add_argument(
@@ -94,6 +97,7 @@ def _emit(code: int, status: str, base: dict[str, Any], **extra: Any) -> int:
         "run_id": None,
         "snapshot": None,
         "market_rows": None,
+        "market_observations": None,
         "exit_code": code,
     }
     summary.update(base)
@@ -103,6 +107,23 @@ def _emit(code: int, status: str, base: dict[str, Any], **extra: Any) -> int:
 
 
 def run_daily(args: argparse.Namespace, *, clock: Any = None, fetch: Any = None) -> int:
+    """Run once; any unexpected error (even outside the inner try) ends as 3, never Python's 1."""
+    base: dict[str, Any] = {}
+    try:
+        return _run_daily(args, clock, fetch, base)
+    except Exception as exc:  # noqa: BLE001 - never echo exception text (may hold secrets)
+        name = f"UNEXPECTED_{type(exc).__name__}"
+        print(f"daily: {name}", file=sys.stderr)
+        return _emit(EXIT_FAILED, "FAILED", base, reason=name)
+
+
+def _quarantine_counts(manifest: dict[str, Any]) -> dict[str, int]:
+    """MARKET rows quarantined, by reason, as already counted in the frozen manifest."""
+    by_disp = manifest["counts"]["source_rows_by_row_type_and_disposition"].get("MARKET", {})
+    return {k: int(v) for k, v in sorted(by_disp.items()) if k.startswith("QUARANTINE_")}
+
+
+def _run_daily(args: argparse.Namespace, clock: Any, fetch: Any, base: dict[str, Any]) -> int:
     # Imported lazily so help/check-config never load network code paths.
     from agrihungry_ml.collection import kamis_collector as kc
     from agrihungry_ml.collection import kamis_probe as kp
@@ -115,7 +136,7 @@ def run_daily(args: argparse.Namespace, *, clock: Any = None, fetch: Any = None)
     yesterday = today - timedelta(days=1)
     start = args.start or yesterday
     end = args.end or yesterday
-    base: dict[str, Any] = {"start": start.isoformat(), "end": end.isoformat()}
+    base.update({"start": start.isoformat(), "end": end.isoformat()})
 
     # Closed days only; validated before anything else so a bad end is a usage error.
     if end >= today:
@@ -180,6 +201,8 @@ def run_daily(args: argparse.Namespace, *, clock: Any = None, fetch: Any = None)
         kf.freeze(run_dir, processed, frozen)
         manifest = json.loads((frozen / kf.MANIFEST_FILE).read_text(encoding="utf-8"))
         market_rows = int(manifest["counts"]["market_rows"])
+        observations = int(manifest["counts"]["market_observations"])
+        quarantined = _quarantine_counts(manifest)
     except kp.ProbeError as exc:
         print(f"daily: {exc.code}", file=sys.stderr)
         return _emit(EXIT_FAILED, "FAILED", base, reason=exc.code)
@@ -187,7 +210,20 @@ def run_daily(args: argparse.Namespace, *, clock: Any = None, fetch: Any = None)
         print(f"daily: UNEXPECTED_{type(exc).__name__}", file=sys.stderr)
         return _emit(EXIT_FAILED, "FAILED", base, reason=f"UNEXPECTED_{type(exc).__name__}")
 
-    fields = {**base, "complete": True, "snapshot": str(frozen), "market_rows": market_rows}
-    if market_rows == 0:
-        return _emit(EXIT_NOTHING_TO_LOAD, "NO_MARKET_ROWS", fields)
+    fields = {
+        **base,
+        "complete": True,
+        "snapshot": str(frozen),
+        "market_rows": market_rows,
+        "market_observations": observations,
+        "market_quarantined": sum(quarantined.values()),
+        "market_quarantined_by_reason": quarantined,
+    }
+    if observations == 0:
+        # Valid observations decide, not rows: a day whose every price is '-' may only be
+        # unpublished yet, and loading it would freeze that day as MISSING in the BE.
+        reason = "NO_VALID_MARKET_OBSERVATIONS"
+        if quarantined.get("QUARANTINE_OUT_OF_REQUEST_RANGE", 0) > 0:
+            reason += "_OUT_OF_REQUEST_RANGE_ROWS_QUARANTINED"
+        return _emit(EXIT_NOTHING_TO_LOAD, "NO_MARKET_OBSERVATIONS", fields, reason=reason)
     return _emit(EXIT_READY, "SNAPSHOT_CREATED", fields)

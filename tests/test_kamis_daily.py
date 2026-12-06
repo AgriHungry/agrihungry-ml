@@ -10,7 +10,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -132,7 +132,8 @@ def test_success_creates_snapshot_and_exit_0(tmp_path: Path) -> None:
     assert rc == 0 and summary["exit_code"] == 0
     assert summary["status"] == "SNAPSHOT_CREATED" and summary["complete"] is True
     assert summary["queries"] == 10 == len(fetch.calls)
-    assert summary["market_rows"] == 10
+    assert summary["market_rows"] == 10 and summary["market_observations"] == 10
+    assert summary["market_quarantined"] == 0 and summary["market_quarantined_by_reason"] == {}
     frozen = Path(summary["snapshot"])
     assert frozen.parent == tmp_path / "out" / "frozen" and frozen.name == summary["run_id"]
     assert sorted(p.name for p in frozen.iterdir()) == [
@@ -148,8 +149,109 @@ def test_success_creates_snapshot_and_exit_0(tmp_path: Path) -> None:
 def test_zero_market_rows_exits_10_with_snapshot(tmp_path: Path) -> None:
     clock = _clock()
     rc, summary, _ = _run(tmp_path, clock, Always(_no_rows, clock))
-    assert rc == 10 and summary["status"] == "NO_MARKET_ROWS"
+    assert rc == 10 and summary["status"] == "NO_MARKET_OBSERVATIONS"  # was NO_MARKET_ROWS
     assert summary["complete"] is True and summary["market_rows"] == 0
+    assert summary["market_observations"] == 0 and summary["snapshot"]
+
+
+def _fixed_price(price: str, *, regday_shift: int = 0):  # noqa: ANN202
+    def step(url: str) -> kp.HttpResult:
+        q = _q(url)
+        day = date.fromisoformat(q["p_startday"]) + timedelta(days=regday_shift)
+        regday = day.strftime("%m/%d")
+        county = COUNTY[q["p_countrycode"]]
+        if q["p_itemcode"] == "245":
+            market = _row(county, "중앙", regday, price, kind="양파(1kg)", item="양파")
+        else:
+            market = _row(county, "중앙", regday, price, kind="후지(10개)", item="사과")
+        rows = [_row("평균", None, regday, price), market]
+        return kp.HttpResult(200, "text/plain", body(url, rows=rows), 0.01)
+
+    return step
+
+
+def test_all_dash_prices_exit_10_not_0(tmp_path: Path) -> None:
+    # Rows exist (price "-") but no valid observation: loading would freeze the day as MISSING.
+    clock = _clock()
+    rc, summary, line = _run(tmp_path, clock, Always(_fixed_price("-"), clock))
+    assert rc == 10 and summary["status"] == "NO_MARKET_OBSERVATIONS"
+    assert summary["market_rows"] == 10 and summary["market_observations"] == 0
+    assert summary["reason"] == "NO_VALID_MARKET_OBSERVATIONS"
+    assert Path(summary["snapshot"]).is_dir() and summary["complete"] is True
+    assert "7,777" not in line
+
+
+def test_all_001_responses_exit_10(tmp_path: Path) -> None:
+    clock = _clock()
+    rc, summary, _ = _run(tmp_path, clock, Always(code("001"), clock))
+    assert rc == 10 and summary["status"] == "NO_MARKET_OBSERVATIONS"
+    assert summary["market_rows"] == 0 and summary["market_observations"] == 0
+
+
+def test_only_out_of_range_rows_exit_10_with_reason_and_counts(tmp_path: Path) -> None:
+    # Source widened the day to other days: every row is outside the request and quarantined.
+    clock = _clock()
+    rc, summary, line = _run(tmp_path, clock, Always(_fixed_price(PRICE, regday_shift=-3), clock))
+    assert rc == 10 and summary["status"] == "NO_MARKET_OBSERVATIONS"
+    assert summary["market_rows"] == 0 and summary["market_observations"] == 0
+    assert summary["market_quarantined"] == 10
+    assert summary["market_quarantined_by_reason"] == {"QUARANTINE_OUT_OF_REQUEST_RANGE": 10}
+    assert "OUT_OF_REQUEST_RANGE" in summary["reason"]
+    assert PRICE not in line and PRICE.replace(",", "") not in line
+
+
+def test_multi_day_period_with_only_some_days_observed_exits_0(tmp_path: Path) -> None:
+    # One response covers 12-04 (priced) and 12-05 ("-"): the observed day is loaded (exit 0).
+    def step(url: str) -> kp.HttpResult:
+        q = _q(url)
+        county = COUNTY[q["p_countrycode"]]
+        onion = q["p_itemcode"] == "245"
+        rows = []
+        for day, price in ((date(2026, 12, 4), PRICE), (date(2026, 12, 5), "-")):
+            regday = day.strftime("%m/%d")
+            if onion:
+                rows.append(_row(county, "중앙", regday, price, kind="양파(1kg)", item="양파"))
+            else:
+                rows.append(_row(county, "중앙", regday, price, kind="후지(10개)", item="사과"))
+        return kp.HttpResult(200, "text/plain", body(url, rows=rows), 0.01)
+
+    clock = _clock()
+    fetch = Always(step, clock)
+    rc, summary, _ = _run(tmp_path, clock, fetch, "--start", "2026-12-04", "--end", "2026-12-05")
+    assert rc == 0 and summary["status"] == "SNAPSHOT_CREATED"
+    assert summary["market_rows"] == 20 and summary["market_observations"] == 10
+
+
+def test_unexpected_exception_is_3_with_one_line_and_no_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    exc_text = "SECRET-EXC-TEXT-7,777"
+    from agrihungry_ml.collection import kamis_collector as kc
+
+    def boom(*a: Any, **k: Any) -> None:
+        raise RuntimeError(exc_text)
+
+    monkeypatch.setattr(kc, "make_spec", boom)  # outside the inner try blocks' ProbeError path
+    monkeypatch.setattr(daily_cli, "load_config", boom)
+    clock = _clock()
+    rc, summary, line = _run(tmp_path, clock, Always(_with_rows, clock))
+    err = capsys.readouterr().err
+    assert rc == 3 and summary["exit_code"] == 3 and summary["status"] == "FAILED"
+    assert summary["reason"] == "UNEXPECTED_RuntimeError"
+    assert exc_text not in line and exc_text not in err and "7,777" not in err
+
+
+def test_failure_paths_never_print_prices_or_exception_text(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clock = _clock()
+    for step in (code("900"), raise_("TLS_ERROR")):
+        rc, _, line = _run(tmp_path / str(id(step)), clock, Always(step, clock))
+        err = capsys.readouterr().err
+        assert rc == 3
+        for text in (line, err):
+            assert PRICE not in text and PRICE.replace(",", "") not in text
+            assert "Traceback" not in text
 
 
 def test_start_after_end_is_nothing_to_do_without_requests(tmp_path: Path) -> None:
