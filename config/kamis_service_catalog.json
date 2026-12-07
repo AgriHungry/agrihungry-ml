@@ -1,0 +1,204 @@
+{
+  "catalog_schema": 1,
+  "catalog_id": "scrum41-service-regions-v1",
+  "status": "SERVICE_COLLECTION",
+  "status_note": "Service collection catalog used by kamis-daily by default (SCRUM-41): the 5 SCRUM-39 regions plus 9 regions added on 2026-12-07. Items are unchanged (one kind/grade per item is a seasonal slice, see items[].seasonality_note). NOT the forecast target list and NOT product itemIds. The SCRUM-39 fixed-sample catalog config/kamis_sample_catalog.json is kept unchanged for reproducibility.",
+  "source": {
+    "name": "KAMIS",
+    "action": "periodRetailProductList",
+    "price_type": "RETAIL",
+    "currency": "KRW",
+    "product_class": "01 소매",
+    "convert_kg_yn": "N"
+  },
+  "code_table": {
+    "title": "농축수산물 품목 및 등급 코드표",
+    "url": "https://www.kamis.or.kr/customer/board/board_file.do?brdctsfileno=15636&brdctsno=424245&brdno=4",
+    "linked_from": "https://www.kamis.or.kr/customer/reference/openapi_list.do?action=detail&boardno=17",
+    "sha256": "98d00a808a758b89b95588d98e76ecae996150a6ed90d921ffa6b87c174e3b46",
+    "bytes": 114357,
+    "sheets_used": [
+      "코드통합(부류+품목+품종코드)",
+      "산물코드",
+      "등급코드",
+      "지역 및 시장 코드"
+    ],
+    "verified_on": "2026-11-30",
+    "verification_note": "Applies to the 5 original regions and the 4 items only. The 9 regions added by SCRUM-41 have empty markets because the code table could not be downloaded on 2026-12-07; their market codes are NOT verified and are left empty until read from the sheet. Codes read with stdlib zipfile/XML from a copy whose SHA-256 matches the value above. The file itself is not committed."
+  },
+  "regions": [
+    {
+      "country_code": "3211",
+      "name": "춘천",
+      "markets": [
+        {"market_code": "0320401", "name": "E-유통", "market_type": "02 대형유통업체"},
+        {"market_code": "0320001", "name": "중앙", "market_type": "01 도매/전통시장"},
+        {"market_code": "0321100", "name": "춘천", "market_type": "01 도매/전통시장"}
+      ]
+    },
+    {
+      "country_code": "3214",
+      "name": "강릉",
+      "markets": [
+        {"market_code": "0321411", "name": "A-유통", "market_type": "02 대형유통업체"},
+        {"market_code": "0321400", "name": "강릉", "market_type": "01 도매/전통시장"},
+        {"market_code": "0321401", "name": "중앙", "market_type": "01 도매/전통시장"}
+      ],
+      "note": "The official sheet lists the A-유통 0321411 retail row twice with identical values; it is recorded once here."
+    },
+    {
+      "country_code": "3311",
+      "name": "청주",
+      "markets": [
+        {"market_code": "0330401", "name": "B-유통", "market_type": "02 대형유통업체"},
+        {"market_code": "0330001", "name": "육거리", "market_type": "01 도매/전통시장"},
+        {"market_code": "0331100", "name": "청주", "market_type": "01 도매/전통시장"}
+      ]
+    },
+    {
+      "country_code": "3511",
+      "name": "전주",
+      "markets": [
+        {"market_code": "0350401", "name": "C-유통", "market_type": "02 대형유통업체"},
+        {"market_code": "0350001", "name": "남부", "market_type": "01 도매/전통시장"},
+        {"market_code": "0351100", "name": "전주", "market_type": "01 도매/전통시장"}
+      ]
+    },
+    {
+      "country_code": "3711",
+      "name": "포항",
+      "markets": [
+        {"market_code": "0370401", "name": "E-유통", "market_type": "02 대형유통업체"},
+        {"market_code": "0370001", "name": "죽도", "market_type": "01 도매/전통시장"}
+      ]
+    },
+    {
+      "country_code": "3111",
+      "name": "수원",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3112",
+      "name": "성남",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3138",
+      "name": "고양",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3145",
+      "name": "용인",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3411",
+      "name": "천안",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3613",
+      "name": "순천",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3714",
+      "name": "안동",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3814",
+      "name": "창원",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3911",
+      "name": "제주",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    }
+  ],
+  "items": [
+    {
+      "key": "cabbage",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "211",
+      "item_name": "배추",
+      "kind_code": "03",
+      "kind_name": "가을",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": ["04", "05"],
+      "unit": "1포기",
+      "retail_unit": {"name": "포기", "size": "1"},
+      "product_no": "293",
+      "verification": "OFFICIAL_CODE_TABLE",
+      "live_observed": "2026-11-30 probe, regions 3211/3311, period 2026-10-31..2026-11-29: kindname '가을(1포기)'",
+      "seasonality_note": "배추 is split by season into kinds 01 봄, 02 여름(고랭지), 03 가을, 06 월동. Kind 03 covers only the autumn crop; other months may be surveyed under other kinds, so gaps in this kind do not mean 배추 is unavailable."
+    },
+    {
+      "key": "radish",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "231",
+      "item_name": "무",
+      "kind_code": "03",
+      "kind_name": "가을",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": ["04", "05"],
+      "unit": "1개",
+      "retail_unit": {"name": "개", "size": "1"},
+      "product_no": "329",
+      "verification": "OFFICIAL_CODE_TABLE",
+      "live_observed": null,
+      "seasonality_note": "무 is split by season into kinds 01 봄, 02 고랭지, 03 가을, 06 월동. Kind 03 covers only the autumn crop. Response kindname format for this kind has not been observed live yet."
+    },
+    {
+      "key": "onion",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "245",
+      "item_name": "양파",
+      "kind_code": "00",
+      "kind_name": "양파",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": ["04", "05"],
+      "unit": "1kg",
+      "retail_unit": {"name": "kg", "size": "1"},
+      "product_no": "361",
+      "verification": "OFFICIAL_CODE_TABLE",
+      "live_observed": null,
+      "seasonality_note": "양파 has kinds 00 양파, 02 햇양파 (new crop) and 10 수입 (retail grade 05 only). Kind 00 is the general kind; new-crop prices may be surveyed under 02 instead. Response kindname format has not been observed live yet."
+    },
+    {
+      "key": "apple",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "411",
+      "item_name": "사과",
+      "kind_code": "05",
+      "kind_name": "후지",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": ["04", "05"],
+      "unit": "10개",
+      "retail_unit": {"name": "개", "size": "10"},
+      "product_no": "398",
+      "verification": "OFFICIAL_CODE_TABLE",
+      "live_observed": "2026-11-30 probe, regions 3211/3311, period 2026-10-31..2026-11-29: kindname '후지(10개)'",
+      "seasonality_note": "사과 kinds include 01 홍옥, 05 후지, 06 쓰가루(아오리), 07 홍로 (cultivars with different harvest windows). Kind 05 후지 is one cultivar, not all apples."
+    }
+  ]
+}

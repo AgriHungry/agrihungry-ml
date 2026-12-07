@@ -103,7 +103,7 @@ uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-2
 ```
 
 - 계획 규모(현재 카탈로그 5지역 × 4품목): 파일럿 30일 = **20건**, 4년(2022-11-30~2026-11-29) = 6구간 × 20 = **120건**.
-- `--catalog`(기본 `config/kamis_sample_catalog.json`), `--regions 3211,3311`, `--items cabbage,apple`로 부분 실행.
+- `--catalog`(`kamis-collect` 기본 `config/kamis_sample_catalog.json`, `kamis-daily` 기본 `config/kamis_service_catalog.json` 14지역), `--regions 3211,3311`, `--items cabbage,apple`로 부분 실행.
   카탈로그·기간·필터가 바뀌면 같은 run 디렉터리 재개를 거부합니다(새 디렉터리 사용).
 - 산출물: `data/raw/kamis_runs/<run>/`(run.json·catalog.json·checkpoint.json·시도별 원본 raw/),
   `data/processed/kamis_runs/<run>/`(rows/observations/quarantine CSV, sample_metadata.json),
