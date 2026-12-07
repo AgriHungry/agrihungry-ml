@@ -31,9 +31,9 @@ EXIT_INCOMPLETE = 5  # request budget reached or retry deferred
 EXIT_NOTHING_TO_LOAD = 10  # nothing to load: no valid MARKET observation, or no day left
 
 KST = timezone(timedelta(hours=9), "KST")
-DEFAULT_CATALOG = Path("config/kamis_sample_catalog.json")
+DEFAULT_CATALOG = Path("config/kamis_service_catalog.json")
 DEFAULT_ITEMS = ("onion", "apple")
-DEFAULT_MAX_REQUESTS = 60  # 10 queries x up to 3 attempts = 30, with headroom
+DEFAULT_MAX_REQUESTS = 90  # 28 queries (14 regions x 2 items) x up to 3 attempts = 84
 
 
 def add_parser(subparsers: Any) -> None:
