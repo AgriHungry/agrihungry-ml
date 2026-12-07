@@ -280,3 +280,100 @@ uv run agrihungry-ml be-handoff --snapshot-dir <파생 표본> --data-origin kam
 - 실패·남은 `RUNNING` 운영 절차
 - 수집 식별(`collection_ref`·`collectedAt`)
 - 공동 검토자 고경민(SCRUM-72)과의 공동 확인(sign-off)
+
+## 10. v2 부가 출력 `agrihungry-forecast-batch-v2` (opt-in, 팀 계약 초안)
+
+> **팀 계약 초안의 ML 측 로컬 구현입니다. 운영 예측 적재를 켜지 않고, 공개 I-4·정책 임계값·52주 수용을 바꾸지 않으며, 서비스 승인을
+> 뜻하지 않습니다.** `--evaluation-id`가 없으면 1~9장의 v1 동작·바이트가 그대로입니다.
+
+### 10.1 실행
+
+```powershell
+uv run agrihungry-ml be-handoff --region-daily --evaluation-id <평가 근거 라벨>
+# 기존 표본: 9.3 명령에 --evaluation-id만 추가
+uv run agrihungry-ml be-handoff --snapshot-dir <표본> --data-origin kamis --base-date <날짜> --lag 1 `
+  --generated-at <KST> --region-daily --out-dir <출력 폴더> --evaluation-id <평가 근거 라벨>
+```
+
+- `--evaluation-id`는 평가 근거(예: 평가 보고서·실행 기록)를 가리키는 **참조 라벨**이며 기본값이 없습니다. 1~128자,
+  `[A-Za-z0-9][A-Za-z0-9._-]*`, 앞뒤 공백을 자르지 않고 거부합니다. 이 값이 v2 출력을 켭니다.
+- `batch_key`·`model_version`·`generated_at`은 **그 시도의 `handoff.json`에 있는 값 그대로**입니다(새 서비스 ID를 만들지 않음).
+  v2에서는 `batch_key`·`model_version`도 1~64자 같은 문자 규칙을 지켜야 합니다. v1은 여전히 넓은 규칙을 받으므로, 예를 들어
+  `--batch-key "key with space"`는 v1 단독으로는 통과하지만 `--evaluation-id`와 함께면 파일을 쓰기 전에 거부됩니다(종료 3).
+- v2에서는 `generated_at`·`base_date`의 연도가 BE DATE·DATETIME 범위인 **1000~9999**여야 합니다(대상일은 `base_date` 뒤 1~28일).
+  예: `--generated-at 0999-12-07T10:00:00`은 v1 단독으로는 지금처럼 통과하지만 `--evaluation-id`와 함께면 `INVALID_V2_GENERATED_AT`.
+- `-`로 시작하는 값은 argparse가 옵션으로 읽으므로 `--evaluation-id=<값>` 형식으로 넘깁니다(그런 값은 어차피 규칙상 거부됨).
+
+### 10.2 산출물
+
+```
+package/attempt-NN/
+  handoff.json, be-load.application.yml   v1 그대로 (v2를 언급하지 않음)
+  forecast-v2/
+    forecast_artifact.json                package/forecast_artifact.json과 바이트가 같음
+    forecast-batch.json                   v2 완료 표식. 이 디렉터리의 마지막 파일
+```
+
+`forecast-batch.json` 예(값은 합성 표본 실행 형태의 예시이며, 실제 값은 생성된 파일에서 읽습니다):
+
+```json
+{
+  "artifact_id": "agrihungry-forecast-batch-v2",
+  "artifact_schema": 2,
+  "base_date": "2026-11-07",
+  "batch_key": "verify-20261107-l1-<digest12>-a01",
+  "evaluation_id": "<평가 근거 라벨>",
+  "forecast_file": "forecast_artifact.json",
+  "forecast_sha256": "<forecast_artifact.json 바이트의 소문자 sha256 64자>",
+  "generated_at": "2026-11-07T09:30:00",
+  "model_version": "verify-persistence-<digest12>",
+  "prediction_interval": "D1_D7_D14_D28"
+}
+```
+
+| 키 | 규칙 |
+| --- | --- |
+| 키 집합 | 위 10개 고정. `artifact_schema`는 정수 `2`, 나머지는 모두 문자열 |
+| `batch_key`·`model_version` / `evaluation_id` | 1~64 / 1~128자, ASCII `[A-Za-z0-9][A-Za-z0-9._-]*`, 자르기 없음 |
+| `generated_at` | KST 로컬 `YYYY-MM-DDTHH:mm:ss`, 소수 1~6자리 선택, offset·`Z` 없음, 연도 1000~9999 |
+| `base_date` | 본문 `base_date` 그대로, 연도 1000~9999 |
+| `prediction_interval` | `D1_D7_D14_D28`. 모든 점이 공유하는 라벨이며 서비스 제공 주기 승인이 아님 |
+| `forecast_file` | 고정 `forecast_artifact.json`(같은 디렉터리) |
+| `forecast_sha256` | 본문 UTF-8 바이트 그대로의 소문자 SHA-256 |
+| 본문 | 기존 생성기(`forecast-batch`)가 만든 `scrum70-offline-forecast-v1` 바이트 그대로(`OFFLINE_PROVISIONAL_NOT_FOR_SERVICE`, horizon 1·7·14·28, 가격·단위 의미 변경 없음), 점 1개 이상. ML은 같은 생성기의 출력을 복사할 뿐 중첩된 점을 다시 검증하지 않으며, 본문 검증은 BE의 기존 검증이 맡습니다 |
+
+### 10.3 게시 규칙
+
+- 라벨·연도·형식은 원장(ledger)을 포함해 어떤 파일도 쓰기 전에 검사합니다. 헤더는 생성기가 만든 산출물 dict와 바이트에서 만들고
+  (점 1개 이상, 파생된 `batch_key`·`model_version`도 v2 규칙 검사), 기존 `_publish`의 바이트 사전 검사를 그대로 거칩니다.
+- 표식 직전에 디스크의 `forecast-v2/forecast_artifact.json`이 해시한 바이트와 정확히 같은지 다시 확인하고, 다르면
+  `FORECAST_V2_BODY_CHANGED`(종료 3)로 표식을 쓰지 않습니다.
+- 같은 인자 재실행은 `UNCHANGED`. 다른 `--evaluation-id` 등 기존 v2 출력과 다르면 `HANDOFF_CONFLICT`(종료 3)이고 아무것도 덮어쓰지 않습니다.
+- 중단돼 표식이 없는 시도는 같은 인자로 다시 실행하면 이어서 완성합니다. **표식이 없으면 v2를 소비하지 않습니다.**
+- 이미 있는 v1 시도에 같은 v1 인자 + `--evaluation-id`로 실행하면 v1 파일은 그대로 두고 `forecast-v2/` 두 파일만 더합니다.
+- 예측 점 0인 결과는 v1과 같이 `NO_PREDICTION_POINTS`로 패키지·표식을 만들지 않습니다.
+- 기존 운영 가드를 우회하는 운영자 override는 없습니다.
+
+### 10.4 BE에서의 사용 (`app.price.load.predictions.manifest`)
+
+BE를 `local` 프로필과 검증용 DB로 실행합니다. `be-handoff` 출력의 `forecast v2 manifest:` 경로를
+`app.price.load.predictions.manifest`에 지정합니다. BE가 표식과 같은 디렉터리에 있는 본문을 읽습니다.
+
+```yaml
+app:
+  price:
+    load:
+      enabled: true
+      data-origin: kamis
+      report-dir: ./build/price-load-v2
+      predictions:
+        manifest: C:/path/to/package/attempt-01/forecast-v2/forecast-batch.json
+```
+
+이 설정을 별도 파일로 저장하고 BE의 `spring.config.additional-location`으로 넘깁니다.
+`be-load.application.yml`의 v1 예측 설정을 함께 로드하면 `PREDICTION_INPUT_MIXED`로 거부됩니다.
+합성 표본에는 `data-origin: synthetic`을 사용합니다.
+
+2026-12-07 KAMIS 고정 표본의 오프라인 예측을 격리 MySQL·Redis에 적재했습니다. 1·7·14·28일
+각 10건이 저장됐고, 동일 입력 재실행은 `UNCHANGED`였습니다. 해시를 바꾼 표식은 거부됐습니다.
+서비스 적용에는 팀 검토와 독립 시간순 평가가 남아 있습니다.

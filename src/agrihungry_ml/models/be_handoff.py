@@ -15,6 +15,12 @@ Layout under ``out_dir`` (nothing is ever overwritten)::
     package/forecast_artifact.json
     package/region_daily.json    only on request
     package/attempt-NN/handoff.json, be-load.application.yml
+    package/attempt-NN/forecast-v2/forecast_artifact.json   only with an evaluation ID
+    package/attempt-NN/forecast-v2/forecast-batch.json      v2 marker, published last
+
+The v2 side output (``agrihungry-forecast-batch-v2``) is opt-in: without an evaluation ID
+nothing about the v1 package changes. The v2 payload is the byte-identical package forecast;
+the header carries the attempt's existing batch key, model version and generation time.
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -59,6 +66,16 @@ MAX_ATTEMPT = 99
 
 _GENERATED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?")
 
+# v2 side output (team contract draft, SCRUM-71). The interval label is shared by every point;
+# it implies no service approval.
+V2_DIR = "forecast-v2"
+V2_MARKER_FILE = "forecast-batch.json"
+V2_ARTIFACT_ID = "agrihungry-forecast-batch-v2"
+V2_PREDICTION_INTERVAL = "D1_D7_D14_D28"
+_V2_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_V2_ID_LIMITS = {"batch_key": 64, "model_version": 64, "evaluation_id": 128}
+_V2_YEARS = range(1000, 10000)  # BE DATE/DATETIME columns; v1 keeps its wider rule
+
 
 class HandoffError(ValueError):
     """The package cannot be produced; the code says why."""
@@ -75,6 +92,7 @@ class Request:
     batch_key: str | None = None  # None: derived, see derive_batch_key
     model_version: str | None = None  # None: derived, see derive_model_version
     region_daily: bool = False
+    evaluation_id: str | None = None  # evidence reference; None: no v2 side output (v1 only)
 
 
 @dataclass(frozen=True)
@@ -83,6 +101,7 @@ class Package:
     attempt_dir: Path
     handoff: dict[str, Any]
     created: tuple[str, ...]  # files written by this call; empty for a verified rerun
+    forecast_batch: dict[str, Any] | None = None  # v2 header when an evaluation ID was given
 
 
 def _sha(data: bytes) -> str:
@@ -128,6 +147,63 @@ def _check_request(req: Request) -> None:
         _check_label(req.batch_key, 64, "INVALID_BATCH_KEY")
     if req.model_version is not None:
         _check_label(req.model_version, 64, "INVALID_MODEL_VERSION")
+    if req.evaluation_id is not None:
+        _check_v2_request(req)
+
+
+def _check_v2_label(field: str, value: str) -> None:
+    if not (1 <= len(value) <= _V2_ID_LIMITS[field] and _V2_ID.fullmatch(value)):
+        raise HandoffError(f"INVALID_V2_{field.upper()}")
+
+
+def _check_v2_request(req: Request) -> None:
+    """Stricter v2 rules on explicit inputs, before any file (ledger included) is written."""
+    for field, value in (
+        ("evaluation_id", req.evaluation_id),
+        ("batch_key", req.batch_key),
+        ("model_version", req.model_version),
+    ):
+        if value is not None:
+            _check_v2_label(field, value)
+    # Target dates follow base_date by 1..28 days; Python dates end at year 9999.
+    if datetime.fromisoformat(req.generated_at).year not in _V2_YEARS:
+        raise HandoffError("INVALID_V2_GENERATED_AT")
+    if req.base_date.year not in _V2_YEARS:
+        raise HandoffError("INVALID_V2_BASE_DATE")
+
+
+def _forecast_batch(
+    handoff: dict[str, Any], artifact: dict[str, Any], body: bytes, evaluation_id: str
+) -> dict[str, Any]:
+    """v2 header for the generator's own output: the attempt's IDs and time, no new IDs."""
+    p = handoff["predictions"]
+    header = {
+        "artifact_schema": 2,
+        "artifact_id": V2_ARTIFACT_ID,
+        "batch_key": p["batch_key"],
+        "model_version": p["model_version"],
+        "generated_at": p["generated_at"],
+        "base_date": artifact["base_date"],
+        "prediction_interval": V2_PREDICTION_INTERVAL,
+        "forecast_file": ARTIFACT_FILE,
+        "forecast_sha256": _sha(body),
+        "evaluation_id": evaluation_id,
+    }
+    for field in _V2_ID_LIMITS:  # derived labels too
+        _check_v2_label(field, header[field])
+    if artifact["summary"]["prediction_points"] < 1:
+        raise HandoffError("NO_PREDICTION_POINTS")
+    return header
+
+
+def _exact_bytes_gate(path: Path, expected: bytes) -> Callable[[], None]:
+    """Before the v2 marker: the published body must still be the exact hashed bytes."""
+
+    def gate() -> None:
+        if path.read_bytes() != expected:
+            raise HandoffError("FORECAST_V2_BODY_CHANGED")
+
+    return gate
 
 
 def _check_be_manifest(snapshot_dir: Path) -> None:
@@ -283,8 +359,16 @@ def _check_key_unused(package_root: Path, attempt_dir: Path, batch_key: str) -> 
             raise HandoffError("BATCH_KEY_ALREADY_USED_BY_ANOTHER_ATTEMPT")
 
 
-def _publish(package_root: Path, files: dict[str, bytes]) -> tuple[str, ...]:
-    """Create missing files; refuse before writing anything if an existing one differs."""
+def _publish(
+    package_root: Path,
+    files: dict[str, bytes],
+    gates: dict[str, Callable[[], None]] | None = None,
+) -> tuple[str, ...]:
+    """Create missing files in order; refuse before writing anything if an existing one differs.
+
+    ``gates[name]`` runs right before ``name`` is created, so a failing check leaves that
+    marker unpublished and the attempt resumable.
+    """
     missing = []
     for name, data in files.items():
         target = package_root / name
@@ -293,6 +377,8 @@ def _publish(package_root: Path, files: dict[str, bytes]) -> tuple[str, ...]:
         elif target.read_bytes() != data:
             raise HandoffError(f"HANDOFF_CONFLICT:{name}")
     for name in missing:
+        if gates and name in gates:
+            gates[name]()
         target = package_root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         if not fb.publish_exclusive(target, files[name].decode("utf-8")):
@@ -331,5 +417,16 @@ def build_package(snapshot_dir: Path, out_dir: Path, req: Request) -> Package:
         handoff, package_root, attempt_dir
     ).encode("utf-8")
     files[f"{attempt_name}/{HANDOFF_FILE}"] = dump_json(handoff).encode("utf-8")
-    created = _publish(package_root, files)
-    return Package(package_root, attempt_dir, handoff, created)
+    if req.evaluation_id is None:
+        return Package(package_root, attempt_dir, handoff, _publish(package_root, files))
+
+    # v2 side output after the complete v1 attempt: the v1 bytes stay identical, so an existing
+    # v1 attempt may gain it later. _publish's byte preflight refuses any divergent existing
+    # file before writing; the gate rechecks the on-disk body right before the marker.
+    header = _forecast_batch(handoff, artifact, artifact_bytes, req.evaluation_id)
+    v2 = f"{attempt_name}/{V2_DIR}"
+    files[f"{v2}/{ARTIFACT_FILE}"] = artifact_bytes
+    files[f"{v2}/{V2_MARKER_FILE}"] = dump_json(header).encode("utf-8")
+    gate = _exact_bytes_gate(package_root / v2 / ARTIFACT_FILE, artifact_bytes)
+    created = _publish(package_root, files, {f"{v2}/{V2_MARKER_FILE}": gate})
+    return Package(package_root, attempt_dir, handoff, created, header)
