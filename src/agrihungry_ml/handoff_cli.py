@@ -54,6 +54,12 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[
         "--region-daily", action="store_true", help="Also write the region daily audit export."
     )
     p.add_argument(
+        "--evaluation-id",
+        help="Opt in to the v2 side output attempt-NN/forecast-v2/ (forecast-batch.json marker). "
+        "Evidence reference label, 1-128 of [A-Za-z0-9._-] starting alphanumeric; no default. "
+        "Without it the v1 package is written exactly as before.",
+    )
+    p.add_argument(
         "--catalog",
         type=Path,
         default=DEFAULT_CATALOG,
@@ -108,6 +114,7 @@ def run(args: argparse.Namespace) -> int:
             batch_key=args.batch_key,
             model_version=args.model_version,
             region_daily=args.region_daily,
+            evaluation_id=args.evaluation_id,
         )
         package = bh.build_package(snapshot, args.out_dir, request)
     except (ValueError, OverflowError, OSError, kp.ProbeError, fb.SlotBusyError) as exc:
@@ -133,4 +140,8 @@ def run(args: argparse.Namespace) -> int:
     print(f"batch_key: {p['batch_key']}")
     print(f"model_version: {p['model_version']}")
     print(f"generated_at (KST): {p['generated_at']}  points: {p['points']}")
+    if package.forecast_batch is not None:
+        marker = package.attempt_dir / bh.V2_DIR / bh.V2_MARKER_FILE
+        print(f"forecast v2 manifest: {marker.resolve()}")
+        print(f"evaluation_id: {package.forecast_batch['evaluation_id']}")
     return EXIT_OK

@@ -27,6 +27,7 @@ KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](do
 1년 주별 예측 후보·시간순 검증(SCRUM-70, 채택 안 됨): [docs/scrum70-year-candidate.md](docs/scrum70-year-candidate.md)
 예측 배치 로컬 실행 기록(SCRUM-72): [docs/scrum72-batch-foundation.md](docs/scrum72-batch-foundation.md)
 ML → BE 배치 인계 계약·검증 표본(SCRUM-71, local/test 전용): [docs/scrum71-be-handoff.md](docs/scrum71-be-handoff.md)
+(`be-handoff --evaluation-id <라벨>`: opt-in v2 부가 출력 `forecast-v2/forecast-batch.json`, 10장)
 수집기 Docker 이미지와 `kamis-daily` 한 번 실행 진입점(SCRUM-80): [docs/scrum80-collector-image.md](docs/scrum80-collector-image.md)
 개발·검증 흐름: [docs/development-workflow.md](docs/development-workflow.md)
 
