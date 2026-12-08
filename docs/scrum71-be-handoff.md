@@ -344,8 +344,9 @@ package/attempt-NN/
 
 ### 10.3 게시 규칙
 
-- 라벨·연도·형식은 원장(ledger)을 포함해 어떤 파일도 쓰기 전에 검사합니다. 헤더는 생성기가 만든 산출물 dict와 바이트에서 만들고
-  (점 1개 이상, 파생된 `batch_key`·`model_version`도 v2 규칙 검사), 기존 `_publish`의 바이트 사전 검사를 그대로 거칩니다.
+- 명시 입력(`--evaluation-id`·`--batch-key`·`--model-version`)의 형식과 `generated_at`·`base_date` 연도는 원장(ledger)을 포함해 어떤
+  파일도 쓰기 전에 검사합니다. 파생된 `batch_key`·`model_version`과 점 1개 이상은 원장 실행 뒤, 패키지 파일을 쓰기 전에 헤더를 만들 때
+  검사합니다. 헤더는 생성기가 만든 산출물 dict와 바이트에서 만들고 기존 `_publish`의 바이트 사전 검사를 그대로 거칩니다.
 - 표식 직전에 디스크의 `forecast-v2/forecast_artifact.json`이 해시한 바이트와 정확히 같은지 다시 확인하고, 다르면
   `FORECAST_V2_BODY_CHANGED`(종료 3)로 표식을 쓰지 않습니다.
 - 같은 인자 재실행은 `UNCHANGED`. 다른 `--evaluation-id` 등 기존 v2 출력과 다르면 `HANDOFF_CONFLICT`(종료 3)이고 아무것도 덮어쓰지 않습니다.
@@ -377,3 +378,7 @@ app:
 2026-12-07 KAMIS 고정 표본의 오프라인 예측을 격리 MySQL·Redis에 적재했습니다. 1·7·14·28일
 각 10건이 저장됐고, 동일 입력 재실행은 `UNCHANGED`였습니다. 해시를 바꾼 표식은 거부됐습니다.
 서비스 적용에는 팀 검토와 독립 시간순 평가가 남아 있습니다.
+
+필드별 기술 인계 검토와 상태 분류(송신 측 제안, 승인 아님): [scrum71-v2-acceptance.md](scrum71-v2-acceptance.md).
+4·8장의 `RUNNING` 정리 담당(A7·A8) 대기 표기는 과거 기록입니다. 2026-12-06 고경민 결정(Notion `42c790e5-6418-8163-8b20-fdae2849a600`):
+`FAILED`·중단된 `RUNNING`은 이력을 보존하고 새 키로 재시도하며, 중단된 `RUNNING` 정리는 그 배치를 실행한 사람이 맡습니다.
