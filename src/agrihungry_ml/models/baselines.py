@@ -59,6 +59,11 @@ class AvailableHistory:
         lo = bisect_left(self._h.dates, start)
         return self._h.prices[lo : self._n]
 
+    def window_dates(self, start: date) -> list[date]:
+        """Dates with ``start <= obs_date <= cutoff`` (same slice as :meth:`window`)."""
+        lo = bisect_left(self._h.dates, start)
+        return self._h.dates[lo : self._n]
+
     def nearest(self, day: date, tolerance_days: int) -> float | None:
         """Price of the available observation closest to ``day`` (ties: earlier date)."""
         best: tuple[int, date, float] | None = None

@@ -330,6 +330,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run_year_candidate(args)
     if args.command == "forecast-batch":
         return experiment_cli.run_batch(args)
+    if args.command == "boosting-compare":
+        return experiment_cli.run_boosting(args)
     if args.command == "long-horizon-compare":
         return experiment_cli.run_long_horizon(args)
     if args.command == "be-handoff":
