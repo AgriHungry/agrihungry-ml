@@ -1,0 +1,17 @@
+# SCRUM-115 model search configuration. `agrihungry-ml model-search --config config/model_search.toml`
+[data]
+snapshot_dir = "data/processed/frozen/scrum115_20261130_service14_v1"
+weather_csv = "data/processed/weather/asos_daily.csv"
+wholesale_dir = "data/raw/kat_sale/s115_v1"
+
+[run]
+out_dir = "reports/model_search/run1"
+seed = 115
+bootstrap = 1000          # block-bootstrap resamples (target weeks)
+
+[family]
+nn_seeds = [1, 2, 3]
+nn_kinds = ["nhits", "lstm"]
+nn_steps = 400
+optuna_trials = 15        # per outer fold, tuned on two inner folds that end before the fold
+top_k = 3                 # ensemble members (one per technique family)

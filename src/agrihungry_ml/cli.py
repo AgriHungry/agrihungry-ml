@@ -19,6 +19,7 @@ from agrihungry_ml import (
     weather_cli,
 )
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
+from agrihungry_ml.research import cli as research_cli
 
 if TYPE_CHECKING:
     from agrihungry_ml.db_config import DbTarget
@@ -140,6 +141,7 @@ def _build_parser() -> argparse.ArgumentParser:
     collect_cli.add_parsers(subparsers)
     daily_cli.add_parser(subparsers)
     experiment_cli.add_parser(subparsers)
+    research_cli.add_parser(subparsers)
     handoff_cli.add_parser(subparsers)
     service_cli.add_parser(subparsers)
     weather_cli.add_parser(subparsers)
@@ -340,6 +342,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run_year_candidate(args)
     if args.command == "forecast-batch":
         return experiment_cli.run_batch(args)
+    if args.command == "model-search":
+        return research_cli.run(args)
     if args.command == "boosting-compare":
         return experiment_cli.run_boosting(args)
     if args.command == "long-horizon-compare":

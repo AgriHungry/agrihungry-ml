@@ -127,7 +127,33 @@ def _fit_linear(kind):
     return fit
 
 
+def _fit_twostage(cfg, names, x, y, w, xt):
+    """(a) P(price changes within the horizon) by a binary LightGBM, (b) size of the change by an
+    L1 LightGBM fitted on the changed rows only. ``mode='hard'``: predict the conditional size
+    when P >= 0.5 else no change; ``mode='soft'``: P * size."""
+    import lightgbm as lgb
+
+    cat = [names.index(c) for c in IDS if c in names]
+    changed = y != 0.0
+    if changed.sum() < 50 or changed.all():
+        return np.zeros(len(xt))
+    base = _lgb_params({**cfg, "objective": "l1"})
+    clf = lgb.train(
+        {**base, "objective": "binary"},
+        lgb.Dataset(x, label=changed.astype(float), feature_name=names, categorical_feature=cat),
+        num_boost_round=cfg.get("trees", 100),
+    )
+    reg = lgb.train(
+        base,
+        lgb.Dataset(x[changed], label=y[changed], feature_name=names, categorical_feature=cat),
+        num_boost_round=cfg.get("trees", 100),
+    )
+    prob, size = clf.predict(xt), reg.predict(xt)
+    return np.where(prob >= 0.5, size, 0.0) if cfg.get("mode", "hard") == "hard" else prob * size
+
+
 FITTERS: dict[str, Callable] = {
+    "twostage": _fit_twostage,
     "lgbm": _fit_lgbm,
     "xgb": _fit_xgb,
     "cat": _fit_cat,

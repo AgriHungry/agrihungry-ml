@@ -109,6 +109,7 @@ def paired_bootstrap(
     sample: str = "all",
     n_boot: int = 1000,
     seed: int = 0,
+    only_h: int | None = None,
 ) -> dict:
     """Block bootstrap over target weeks. Reports the selection score of A (or A - B when B is
     given) with a 95 % interval. Resampling whole weeks keeps the within-week dependence between
@@ -121,6 +122,8 @@ def paired_bootstrap(
     for ti, t in enumerate(tables):
         for item in range(n_items):
             for hi, h in enumerate(HORIZONS):
+                if only_h is not None and h != only_h:
+                    continue
                 m = _cell_mask(t, item, h, sample)
                 if not m.any():
                     continue

@@ -114,7 +114,8 @@ def _price(fd: FoldData, yhat: np.ndarray, fallback: np.ndarray) -> np.ndarray:
         else fd.price(yhat)
     )
     p = np.where(np.isnan(yhat), fallback, p)
-    return np.where(np.isfinite(p) & (p > 0), p, fallback)
+    p = np.where(np.isfinite(p) & (p > 0), p, fallback)
+    return np.clip(p, fallback / 5.0, fallback * 5.0)  # sanity guard against transform blow-ups
 
 
 def baseline_predictions(pp: PreparedPanel, fold: Fold, t: Tasks) -> dict[str, np.ndarray]:

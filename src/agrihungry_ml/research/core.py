@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from agrihungry_ml.research import features as ft
-from agrihungry_ml.research.folds import HORIZONS, LAG, Fold, Tasks, make_tasks
+from agrihungry_ml.research.folds import HORIZONS, LAG, SEARCH_END, Fold, Tasks, make_tasks
 from agrihungry_ml.research.panel import Panel
 
 LEGACY_NAMES = [*ft.LEGACY_STATE, "target_doy_sin", "target_doy_cos", "target_dow", *ft.CROSS]
@@ -61,6 +61,8 @@ def feature_names(spec: Spec, extra_names: list[str] | None = None) -> list[str]
         names += CROP
     if spec.norm:
         names += NORM
+    if spec.outlier == "hampel_flag":
+        names += ["n_flag28", "flag_last7"]
     if spec.target in ("raw", "log", "diff"):
         names += ["log_last"]
     return names + list(extra_names or [])
@@ -163,7 +165,7 @@ class PreparedPanel:
         info = self.panel.idx(fold.info_date)
         fit_dep = spec.norm
         key = (
-            spec.outlier == "hampel",
+            spec.outlier if spec.outlier != "winsor" else "none",
             spec.fill,
             spec.smooth,
             spec.cross == "ext",
@@ -172,8 +174,11 @@ class PreparedPanel:
         if key in self._cache:
             return self._cache[key]
         a = self.raw
-        if spec.outlier == "hampel":
-            a, _ = ft.hampel(a)
+        flag = None
+        if spec.outlier in ("hampel", "hampel_flag"):
+            cleaned, flag = ft.hampel(a)
+            if spec.outlier == "hampel":
+                a = cleaned
         q = a
         if spec.smooth == "median":
             q = ft.smooth_median(q)
@@ -187,6 +192,10 @@ class PreparedPanel:
         ext: dict[str, np.ndarray] = {}
         if spec.cross == "ext":
             ext.update(ft.extended_cross(q, st, self.panel))
+        if flag is not None and spec.outlier == "hampel_flag":
+            f = flag.astype(float)
+            ext["n_flag28"] = ft._wsum(f, 28)
+            ext["flag_last7"] = (ft._wsum(f, 7) > 0).astype(float)
         if spec.norm:
             ext.update(ft.clim_deviation(self.panel, q, info))
         if len(self._cache) > 6:
@@ -230,19 +239,21 @@ def build_fold(
     pp: PreparedPanel, spec: Spec, fold: Fold, tasks_te: Tasks, extra_provider=None
 ) -> FoldData:
     p = pp.panel
-    if fold.test_end > p.end and fold.name not in ("FINAL", "LEGACY"):
-        raise ValueError("FOLD_BEYOND_PANEL")
+    if fold.name not in ("FINAL", "LEGACY") and fold.test_end > SEARCH_END:
+        raise ValueError("SEARCH_STAGE_FOLD_REACHES_SEALED_WINDOW")
     a, st, ext = pp.state(spec, fold)
     extra: dict[str, np.ndarray] = {}
     if extra_provider is not None and spec.extras:
         extra = extra_provider(spec.extras, p, fold)
+        if not extra:
+            raise FileNotFoundError(f"no features for extras {spec.extras} (data source missing)")
     names = feature_names(spec, list(extra))
     label_cut = p.idx(fold.test_start) - LAG
     # training tasks: observed targets with label available at the first origin
     lo = p.idx(fold.test_start) - int(365.25 * spec.window_years) if spec.window_years else 0
     tr = make_tasks(p, HORIZONS, LAG, p.day(max(lo, 0)), p.day(label_cut), None)
     tr = tr.take(pp.elig[tr.s, tr.cut])
-    anchor_all = a[np.arange(len(p.keys))[:, None], np.maximum(pp.ri, 0)]  # (S,T) A at last raw obs
+    anchor_all = pp.raw[np.arange(len(p.keys))[:, None], np.maximum(pp.ri, 0)]  # raw last obs
     anc_tr = anchor_all[tr.s, tr.cut]
     act_tr = a[tr.s, tr.target]  # cleaned label source (== raw without Hampel)
     good = ~np.isnan(anc_tr) & ~np.isnan(act_tr) & (anc_tr > 0) & (act_tr > 0)
