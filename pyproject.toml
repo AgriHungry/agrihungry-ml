@@ -21,6 +21,25 @@ dev = [
     "pytest>=8.3,<9",
     "ruff>=0.13,<0.14",
 ]
+# SCRUM-115 model search (offline research only; NOT part of the default sync or the image).
+# Install with: uv sync --locked --group research
+research = [
+    "scikit-learn>=1.5,<2",
+    "statsforecast>=2.0,<3",
+    "xgboost>=3.0,<4",
+    "catboost>=1.2,<2",
+    "optuna>=4.0,<5",
+    "torch>=2.6,<3",
+    "neuralforecast>=3.0,<4",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu126", marker = "sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
 
 [build-system]
 requires = ["uv_build>=0.8.22,<0.9.0"]
@@ -49,6 +68,9 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603"]
+"tests/test_research.py" = ["S105", "E501", "I001", "SIM", "B", "E402"]
+# Dense numeric research code: long lines, assert-style checks, seeded non-crypto randomness.
+"src/agrihungry_ml/research/**" = ["E501", "S101", "S311", "B905", "SIM108"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

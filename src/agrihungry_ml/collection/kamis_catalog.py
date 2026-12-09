@@ -35,6 +35,8 @@ PLAN_SCHEMA = 1
 # Project-chosen bound (<= official "max 1 year"); same bound as the probe.
 MAX_FRAGMENT_DAYS = MAX_PERIOD_DAYS
 VERIFIED = "OFFICIAL_CODE_TABLE"
+# SCRUM-115 research catalogs: codes confirmed by a live probe whose response item/kind names match.
+VERIFIED_LIVE_NAMES = "LIVE_PROBE_NAME_CONFIRMED"
 
 _CODE_RE = re.compile(r"^\d{2,4}$")
 _MARKET_CODE_RE = re.compile(r"^\d{7}$")
@@ -168,7 +170,7 @@ def parse_catalog(raw: Any) -> Catalog:
     for i in raw.get("items") or []:
         if not isinstance(i, dict):
             raise CatalogError("CATALOG_ITEM_INVALID")
-        if i.get("verification") != VERIFIED:
+        if i.get("verification") not in (VERIFIED, VERIFIED_LIVE_NAMES):
             # Only codes read from the official table may be planned; never guess codes.
             raise CatalogError("CATALOG_ITEM_NOT_VERIFIED")
         item = CatalogItem(
