@@ -129,6 +129,16 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 - 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
   파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
 
+### 부스팅 후보 비교 (오프라인, 선택 의존성, SCRUM-115)
+
+```powershell
+uv sync --locked --group experiment   # LightGBM·NumPy: 기본 설치와 Docker 이미지에는 들어가지 않음
+uv run agrihungry-ml boosting-compare --snapshot-dir data/processed/frozen/<snapshot> --out-dir reports/boosting_compare
+```
+
+- 조정 구간에서 설정을 고르고 시험 구간을 한 번 채점해 persistence·기준 모델과 같은 공통 표본에서 비교하며 80% 예측구간 포함률도 냅니다.
+  선택 의존성이 없으면 이유를 알리고 종료 코드 6으로 끝납니다. 결과·한계·권고: [docs/scrum115-boosting-candidate.md](docs/scrum115-boosting-candidate.md). 운영 반영 아님.
+
 ### 기준 모델 비교 실험 (오프라인, opt-in, SCRUM-43/68 탐색용)
 
 ```powershell
