@@ -1,4 +1,5 @@
 """Offline commands on a frozen MARKET snapshot: ``baseline-compare``, ``long-horizon-compare``,
+``boosting-compare``,
 ``forecast-artifact``, ``forecast-year-artifact``, ``forecast-year-candidate`` and
 ``forecast-batch``.
 
@@ -21,6 +22,7 @@ EXIT_USAGE = 2
 EXIT_INPUT = 3
 EXIT_NO_PREDICTIONS = 4  # forecast-batch: completed, but no series had a prediction
 EXIT_SLOT_BUSY = 5  # forecast-batch: another attempt holds the slot
+EXIT_DEPENDENCY = 6  # boosting-compare: optional dependency group 'experiment' not installed
 
 DEFAULT_OUT_DIR = Path("reports/baseline_comparison")
 DEFAULT_ARTIFACT_DIR = Path("reports/forecast_artifact")
@@ -28,6 +30,7 @@ DEFAULT_LEDGER_DIR = Path("reports/forecast_batch")
 DEFAULT_YEAR_ARTIFACT_DIR = Path("reports/forecast_year_artifact")
 DEFAULT_LONG_HORIZON_DIR = Path("reports/long_horizon")
 DEFAULT_YEAR_CANDIDATE_DIR = Path("reports/forecast_year_candidate")
+DEFAULT_BOOSTING_DIR = Path("reports/boosting_compare")
 
 
 def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -125,6 +128,45 @@ def _add_long_horizon_parser(subparsers: argparse._SubParsersAction) -> None:  #
     )
 
 
+def _add_boosting_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    p = subparsers.add_parser(
+        "boosting-compare",
+        help="Offline LightGBM candidate vs persistence on a frozen snapshot (SCRUM-115).",
+        description=(
+            "Tune a gradient-boosting forecaster of log(actual / last) on the tuning window, "
+            "refit it on train + tune, score the test window once next to persistence and the "
+            "baselines on the same common rows, and write boosting_compare.{json,md} plus "
+            "boosting_compare_run.json (elapsed time, peak memory). Offline experiment only: "
+            "no forecast artifact, no service output, no network. Needs the optional "
+            "dependency group: uv sync --locked --group experiment. Exit status: 0 done, "
+            "2 usage error, 3 snapshot missing/checksum mismatch/leakage check not ok, "
+            "6 optional dependency missing (nothing is run)."
+        ),
+    )
+    p.add_argument("--snapshot-dir", type=Path, required=True, help="Frozen snapshot directory.")
+    p.add_argument(
+        "--out-dir",
+        type=Path,
+        default=DEFAULT_BOOSTING_DIR,
+        help=f"Output directory (default: {DEFAULT_BOOSTING_DIR}).",
+    )
+    p.add_argument("--train-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    p.add_argument("--tune-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    p.add_argument("--test-end", type=date.fromisoformat, default=None, help="YYYY-MM-DD")
+    p.add_argument("--horizons", default=None, help="Comma-separated horizons (default 1,7,14,28).")
+    p.add_argument(
+        "--lags",
+        default=None,
+        help="Comma-separated availability lags in days; first is primary (default 1,3).",
+    )
+    p.add_argument("--seed", type=int, default=None, help="Model seed (default 115).")
+    p.add_argument(
+        "--tune-only",
+        action="store_true",
+        help="Stop after the tuning window: the test window is not scored or written.",
+    )
+
+
 def _add_year_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     p = subparsers.add_parser(
         "forecast-year-artifact",
@@ -192,6 +234,7 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[
     _add_year_candidate_parser(subparsers)
     _add_batch_parser(subparsers)
     _add_long_horizon_parser(subparsers)
+    _add_boosting_parser(subparsers)
     p = subparsers.add_parser(
         "baseline-compare",
         help="Offline baseline forecast comparison on a frozen MARKET snapshot (opt-in).",
@@ -512,6 +555,86 @@ def run_long_horizon(args: argparse.Namespace) -> int:
     print(f"json: {json_path}")
     print(f"markdown: {md_path}")
     print("note: offline post-hoc evaluation only; snapshot checksums unchanged after run.")
+    if not all(r["leakage_checks"]["ok"] for r in result["runs"]):
+        print("error: LEAKAGE_CHECK_NOT_OK", file=sys.stderr)
+        return EXIT_INPUT
+    return EXIT_OK
+
+
+def run_boosting(args: argparse.Namespace) -> int:
+    # Imported lazily so other commands never load the experiment code or the optional deps.
+    import time
+
+    from agrihungry_ml.models import backtest as bt
+    from agrihungry_ml.models import boosting as bo
+    from agrihungry_ml.models import boosting_compare as bc
+    from agrihungry_ml.preprocessing.region_daily import AggregationError
+
+    try:
+        bo.require_lightgbm()
+    except bo.BoostingUnavailableError as exc:
+        print(f"error: OPTIONAL_DEPENDENCY_MISSING: {exc}", file=sys.stderr)
+        return EXIT_DEPENDENCY
+    try:
+        horizons = _ints(args.horizons) if args.horizons else bc.DEFAULT_HORIZONS
+        lags = _ints(args.lags) if args.lags else bc.DEFAULT_LAGS
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    snapshot = args.snapshot_dir.resolve()
+    out_dir = args.out_dir.resolve()
+    if not _outside_snapshot(snapshot, out_dir):
+        return EXIT_USAGE
+    kwargs: dict[str, object] = {}
+    for name in ("train_end", "tune_end", "test_end", "seed"):
+        if getattr(args, name) is not None:
+            kwargs[name] = getattr(args, name)
+    started = time.perf_counter()
+    try:
+        result = bc.run_experiment(
+            snapshot, horizons=horizons, lags=lags, tune_only=args.tune_only, **kwargs
+        )
+    except (bt.SnapshotError, AggregationError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_INPUT
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    elapsed = time.perf_counter() - started
+
+    target = _snapshot_output_dir(out_dir, snapshot, result["input"]["snapshot_id"])
+    if target is None:
+        print("error: INVALID_SNAPSHOT_ID", file=sys.stderr)
+        return EXIT_INPUT
+    target.mkdir(parents=True, exist_ok=True)
+    stem = "boosting_tuning" if args.tune_only else "boosting_compare"
+    json_path = target / f"{stem}.json"
+    md_path = target / f"{stem}.md"
+    meta_path = target / f"{stem}_run.json"
+    json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
+    md_path.write_text(bc.render_markdown(result), encoding="utf-8", newline="\n")
+    meta = {
+        "elapsed_seconds": round(elapsed, 1),
+        "peak_memory_mib": bc.peak_memory_mb(),
+        "python": result["environment"]["python"],
+        "lightgbm": result["environment"]["lightgbm"],
+        "note": "wall-clock and process peak working set; not part of the deterministic result",
+    }
+    meta_path.write_text(bt.dump_json(meta), encoding="utf-8", newline="\n")
+    t = result["tuning"]
+    print(f"snapshot: {result['input']['snapshot_id']} rows={result['input']['market_rows']}")
+    print(f"tuning (lag {t['lag_days']}): selected {t['selected']} score={t['selected_score']}")
+    print(f"tuning interval: {t['interval_on_tuning_window']}")
+    for r in result["runs"]:
+        lc = r["leakage_checks"]
+        print(
+            f"lag {r['lag_days']}: tasks={r['test_tasks']} common rows={r['common_rows']} "
+            f"leakage ok={lc['ok']}"
+        )
+    print(f"elapsed: {elapsed:.1f}s peak memory: {meta['peak_memory_mib']} MiB")
+    print(f"json: {json_path}")
+    print(f"markdown: {md_path}")
+    print("note: offline experiment only; snapshot checksums unchanged after run.")
     if not all(r["leakage_checks"]["ok"] for r in result["runs"]):
         print("error: LEAKAGE_CHECK_NOT_OK", file=sys.stderr)
         return EXIT_INPUT
