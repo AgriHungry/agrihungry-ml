@@ -7,6 +7,8 @@ name = "agrihungry-ml"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "lightgbm" },
+    { name = "numpy" },
     { name = "pymysql", extra = ["rsa"] },
     { name = "python-dotenv" },
 ]
@@ -16,13 +18,11 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
-experiment = [
-    { name = "lightgbm" },
-    { name = "numpy" },
-]
 
 [package.metadata]
 requires-dist = [
+    { name = "lightgbm", specifier = ">=4.6,<5" },
+    { name = "numpy", specifier = ">=2.1,<3" },
     { name = "pymysql", extras = ["rsa"], specifier = ">=1.1,<2" },
     { name = "python-dotenv", specifier = ">=1.0,<2" },
 ]
@@ -31,10 +31,6 @@ requires-dist = [
 dev = [
     { name = "pytest", specifier = ">=8.3,<9" },
     { name = "ruff", specifier = ">=0.13,<0.14" },
-]
-experiment = [
-    { name = "lightgbm", specifier = ">=4.6,<5" },
-    { name = "numpy", specifier = ">=2.1,<3" },
 ]
 
 [[package]]

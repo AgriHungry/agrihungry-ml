@@ -12,8 +12,8 @@ regions of the same item are read at the same cutoff, so they obey the same leak
 Besides the point model (squared or absolute error) two quantile models give a 10 %-90 %
 interval.
 
-Feature extraction is pure Python. LightGBM and NumPy are an optional dependency group
-(``uv sync --group experiment``) imported only when a model is fit or used.
+Feature extraction is pure Python. LightGBM and NumPy are runtime dependencies since SCRUM-116
+(``service-forecast`` ships in the image) but are still imported only when a model is fit or used.
 """
 
 from __future__ import annotations
@@ -89,10 +89,10 @@ def require_lightgbm() -> tuple[Any, Any]:
     try:
         import lightgbm
         import numpy
-    except ImportError as exc:
+    except (ImportError, OSError) as exc:  # OSError: LightGBM cannot load libgomp (slim image)
         raise BoostingUnavailableError(
-            "LightGBM/NumPy are not installed (optional group 'experiment'). "
-            "Install with: uv sync --locked --group experiment"
+            "LightGBM/NumPy are not installed (runtime dependencies of this project). "
+            "Install with: uv sync --locked"
         ) from exc
     return numpy, lightgbm
 

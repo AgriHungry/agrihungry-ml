@@ -22,7 +22,7 @@ EXIT_USAGE = 2
 EXIT_INPUT = 3
 EXIT_NO_PREDICTIONS = 4  # forecast-batch: completed, but no series had a prediction
 EXIT_SLOT_BUSY = 5  # forecast-batch: another attempt holds the slot
-EXIT_DEPENDENCY = 6  # boosting-compare: optional dependency group 'experiment' not installed
+EXIT_DEPENDENCY = 6  # boosting-compare / service-forecast: LightGBM or NumPy missing
 
 DEFAULT_OUT_DIR = Path("reports/baseline_comparison")
 DEFAULT_ARTIFACT_DIR = Path("reports/forecast_artifact")
@@ -140,7 +140,7 @@ def _add_boosting_parser(subparsers: argparse._SubParsersAction) -> None:  # typ
             "baselines on the same common rows, and write boosting_compare.{json,md} plus "
             "boosting_compare_run.json (elapsed time, peak memory). Offline experiment only: "
             "no forecast artifact, no service output, no network. Needs the optional "
-            "dependency group: uv sync --locked --group experiment. Exit status: 0 done, "
+            "dependencies (LightGBM, NumPy): uv sync --locked. Exit status: 0 done, "
             "2 usage error, 3 snapshot missing/checksum mismatch/leakage check not ok, "
             "6 optional dependency missing (nothing is run)."
         ),

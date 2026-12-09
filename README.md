@@ -129,10 +129,20 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 - 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
   파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
 
-### 부스팅 후보 비교 (오프라인, 선택 의존성, SCRUM-115)
+### 운영용 가격 예측 산출물 (`service-forecast`, SCRUM-116)
 
 ```powershell
-uv sync --locked --group experiment   # LightGBM·NumPy: 기본 설치와 Docker 이미지에는 들어가지 않음
+uv run agrihungry-ml service-forecast --history-csv <가격 이력.csv> --base-date 2026-12-10 --out-dir <산출물 폴더>
+```
+
+- 입력 CSV(`source_region_code,product_code,price_date,price`)와 기준일로 14지역 × 양파·사과 × +1·7·14·28일 예측과 10~90% 구간을
+  만들어 `forecast_artifact.json`·`forecast-batch.json`을 씁니다. 모델은 `--model`(기본 `lgbm-price-v1`, 잠정)로 바꿔 끼울 수 있습니다.
+  내보내기 전 검사에 하나라도 걸리면 파일 없이 종료 코드 4. 계약·검사·종료 코드: [docs/service-forecast-contract.md](docs/service-forecast-contract.md).
+
+### 부스팅 후보 비교 (오프라인, SCRUM-115)
+
+```powershell
+uv sync --locked   # LightGBM·NumPy는 SCRUM-116부터 일반 의존성(기본 설치·Docker 이미지에 포함)
 uv run agrihungry-ml boosting-compare --snapshot-dir data/processed/frozen/<snapshot> --out-dir reports/boosting_compare
 ```
 

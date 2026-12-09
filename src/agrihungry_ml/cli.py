@@ -15,6 +15,7 @@ from agrihungry_ml import (
     daily_cli,
     experiment_cli,
     handoff_cli,
+    service_cli,
     weather_cli,
 )
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
@@ -140,6 +141,7 @@ def _build_parser() -> argparse.ArgumentParser:
     daily_cli.add_parser(subparsers)
     experiment_cli.add_parser(subparsers)
     handoff_cli.add_parser(subparsers)
+    service_cli.add_parser(subparsers)
     weather_cli.add_parser(subparsers)
     return parser
 
@@ -344,6 +346,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run_long_horizon(args)
     if args.command == "weather-collect":
         return weather_cli.run(args)
+    if args.command == "service-forecast":
+        return service_cli.run(args)
     if args.command == "be-handoff":
         return handoff_cli.run(args)
     parser.print_help(sys.stderr)

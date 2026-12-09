@@ -3,6 +3,7 @@
 > **상태: 오프라인 학습·비교 결과와 권고. 운영 반영이 아닙니다.** `forecast-artifact`·`forecast-batch` 형식, 일일 배치, BE 적재, 운영 산출물은 바꾸지 않았습니다.
 > 승인된 수용 기준(허용 WAPE·최소 표본)은 없으므로([S44](scrum44-selection-policy.md)) 이 문서는 기준을 만들지 않고 수치와 권고만 냅니다.
 > 표기: **[관측]** 이번에 잰 값 · **[해석]** 추론 · **[권고]** 팀 결정이 필요한 안. 가격 원값은 적지 않습니다(집계 지표만).
+> **2026-12-09 보충(SCRUM-116):** 아래 "persistence 유지" 권고는 정확도 관점의 기록으로 그대로 둡니다. 운영 제공 여부는 사용자 결정(2026-12-09: 결과가 나빠도 예측을 운영에 낸다)에 따라 [service-forecast-contract.md](service-forecast-contract.md)의 `lgbm-price-v1`(잠정 기본 구현)로 이어집니다. LightGBM·NumPy는 이제 일반 의존성이며(`--group experiment`는 없어짐, 기본 `uv sync --locked`에 포함), 아래 6장의 설치 줄·7장의 CI 설명은 이 변경 전 기준입니다.
 > 작성 Claude Code · 브랜치 `feat/SCRUM-115-boosting-forecast-candidate`, 기준 origin/dev `3ed6112`.
 
 ## 1. 결론 요약
@@ -185,8 +186,8 @@
 ## 6. 재현·실행
 
 ```powershell
-# 선택 의존성 설치 (기본 설치·Docker 이미지에는 들어가지 않음)
-uv sync --locked --group experiment
+# 의존성 설치 (SCRUM-116 이후 LightGBM·NumPy는 기본 설치에 포함; 당시에는 --group experiment)
+uv sync --locked
 $env:PYTHONUTF8=1
 
 # 14지역 표본 (새로 수집한 표본 폴더)
