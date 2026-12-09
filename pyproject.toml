@@ -7,6 +7,10 @@ requires-python = ">=3.13"
 dependencies = [
     "pymysql[rsa]>=1.1,<2",
     "python-dotenv>=1.0,<2",
+    # SCRUM-116: runtime dependencies of `service-forecast` (and the offline boosting experiments).
+    # Installed by the default sync and in the Docker image; imported lazily, only when a model is fit.
+    "lightgbm>=4.6,<5",
+    "numpy>=2.1,<3",
 ]
 
 [project.scripts]
@@ -16,12 +20,6 @@ agrihungry-ml = "agrihungry_ml.cli:main"
 dev = [
     "pytest>=8.3,<9",
     "ruff>=0.13,<0.14",
-]
-# Optional offline experiment group (SCRUM-115). NOT part of the default sync and never installed
-# in the collector image: `uv sync --locked --group experiment` opts in.
-experiment = [
-    "lightgbm>=4.6,<5",
-    "numpy>=2.1,<3",
 ]
 
 [build-system]

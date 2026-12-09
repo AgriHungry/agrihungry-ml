@@ -24,7 +24,7 @@ from agrihungry_ml.preprocessing.region_daily import aggregate
 from test_baseline_compare import _tree_hashes, _write_snapshot, row
 
 HAS_LGBM = importlib.util.find_spec("lightgbm") is not None and importlib.util.find_spec("numpy")
-needs_lgbm = pytest.mark.skipif(not HAS_LGBM, reason="optional group 'experiment' not installed")
+needs_lgbm = pytest.mark.skipif(not HAS_LGBM, reason="lightgbm/numpy not installed")
 
 START = date(2022, 11, 30)
 END = date(2026, 11, 29)

@@ -30,7 +30,7 @@ from test_baseline_compare import _tree_hashes, _write_snapshot
 from test_boosting import END, TUNE_END, _rows
 
 HAS_LGBM = importlib.util.find_spec("lightgbm") is not None and importlib.util.find_spec("numpy")
-needs_lgbm = pytest.mark.skipif(not HAS_LGBM, reason="optional group 'experiment' not installed")
+needs_lgbm = pytest.mark.skipif(not HAS_LGBM, reason="lightgbm/numpy not installed")
 
 START = date(2022, 11, 1)
 NORMALS_END = date(2024, 11, 29)
