@@ -301,7 +301,21 @@ class RelatedItems:
     def __init__(self, snapshot_dir: Path):
         from agrihungry_ml.models import backtest as bt
 
-        self.rows = bt.load_snapshot(snapshot_dir).rows
+        rows = []
+        for r in bt.load_snapshot(snapshot_dir).rows:
+            if r["disposition"] == "QUARANTINE_UNIT_MISMATCH" and r["src_kindname"].endswith(
+                "(1kg)"
+            ):
+                # kind name like "깐마늘(국산)(1kg)": the unit parser rejects the nested bracket;
+                # the response states 1 kg, so the row is accepted with that unit (documented).
+                r = {
+                    **r,
+                    "unit": "1kg",
+                    "disposition": "NULL_PRICE" if r["price_status"] == "DASH" else "OBSERVATION",
+                }
+            if r["disposition"] in ("OBSERVATION", "NULL_PRICE"):
+                rows.append(r)
+        self.rows = rows
 
     def features(self, panel: Panel, fold: Fold) -> dict[str, np.ndarray]:
         from agrihungry_ml.research.panel import panel_from_rows

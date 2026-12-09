@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import json
+import subprocess
 import sys
 import time
 import tomllib
@@ -17,6 +19,10 @@ STAGES = (
     "external",
     "final",
     "repro",
+    "ops",
+    "ops-one",
+    "collect-wholesale",
+    "collect-trend",
     "all",
 )
 
@@ -89,8 +95,6 @@ def run(args: argparse.Namespace) -> int:
         elif st == "family":
             fam_res = search.stage_family(run_, F, fam, boot)
         elif st in ("ensembles", "intervals", "external"):
-            import json
-
             fpath = run_.out / "family.json"
             fam_json = json.loads(fpath.read_text(encoding="utf-8")) if fpath.is_file() else {}
             if st == "ensembles":
@@ -99,9 +103,31 @@ def run(args: argparse.Namespace) -> int:
                 search.stage_intervals(run_, F, fam_res or fam_json, boot)
             else:
                 search.stage_external(run_, F, cfg, boot)
+        elif st == "ops":
+            _ops_driver(args, run_.out)
+        elif st == "ops-one":
+            res = search.ops_one(run_, args.parts, fam)
+            print("OPS_JSON " + json.dumps(res), flush=True)
         elif st == "final":
             search.stage_final(run_, cfg, boot)
-    print(f"elapsed {time.perf_counter() - t0:.0f}s", flush=True)
+    elapsed = time.perf_counter() - t0
+    if stage == "ops-one":
+        return 0
+    print(f"elapsed {elapsed:.0f}s", flush=True)
+    from agrihungry_ml.models.boosting_compare import peak_memory_mb
+
+    tag = args.stage + ("-" + args.parts.replace(",", "+") if args.parts else "")
+    runner.write_json(
+        run_.out / f"run_meta_{tag}.json",
+        {
+            "stage": args.stage,
+            "parts": args.parts,
+            "elapsed_seconds": round(elapsed, 1),
+            "peak_memory_mib": peak_memory_mb(),
+            "seconds_by_model_this_call": {k: round(v, 1) for k, v in run_.timing.items()},
+            "note": "wall clock and peak working set of this process; cached results from earlier calls cost 0",
+        },
+    )
     return 0
 
 
@@ -137,3 +163,42 @@ def _collect(stage: str, cfg: dict, env_file: Path | None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 3
     return 0
+
+
+def _ops_driver(args: argparse.Namespace, out: Path) -> None:
+    """One subprocess per candidate (own peak memory), 2 CPU threads, no GPU."""
+    import os
+
+    from agrihungry_ml.research import runner
+    from agrihungry_ml.research.search import OPS_CANDIDATES
+
+    env = {
+        **os.environ,
+        "AGRI_THREADS": "2",
+        "CUDA_VISIBLE_DEVICES": "-1",
+        "PYTHONWARNINGS": "ignore",
+        "PYTHONUTF8": "1",
+    }
+    results = []
+    for name in OPS_CANDIDATES:
+        cmd = [
+            sys.executable,
+            "-m",
+            "agrihungry_ml",
+            "model-search",
+            "--config",
+            str(args.config),
+            "--stage",
+            "ops-one",
+            "--parts",
+            name,
+        ]
+        if args.out_dir:
+            cmd += ["--out-dir", str(args.out_dir)]
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True, check=False)  # noqa: S603
+        line = next((x for x in proc.stdout.splitlines() if x.startswith("OPS_JSON ")), None)
+        results.append(
+            json.loads(line[9:]) if line else {"candidate": name, "error": proc.stderr[-300:]}
+        )
+        print(results[-1], flush=True)
+    runner.write_json(out / "ops.json", results)

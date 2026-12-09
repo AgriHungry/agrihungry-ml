@@ -4,6 +4,7 @@ sealed final window is touched exclusively by :func:`stage_final`."""
 
 from __future__ import annotations
 
+import os
 import time
 
 import numpy as np
@@ -520,6 +521,18 @@ BUNDLES: list[tuple[str, str, Spec, dict]] = [
         Spec(extras=("wx_lagcum", "wx_origin", "wx_growth")),
         BASE_LGBM,
     ),
+    (
+        "rel_items",
+        "price + related-item KAMIS prices (garlic/green onion; pear/mandarin)",
+        Spec(extras=("rel_items",)),
+        BASE_LGBM,
+    ),
+    (
+        "search_trend",
+        "price + search-trend features (per-fold renormalised)",
+        Spec(extras=("search_trend",)),
+        BASE_LGBM,
+    ),
     ("wh_basic", "price + wholesale level/volume", Spec(extras=("wh_basic",)), BASE_LGBM),
     ("wh_spread", "price + retail-wholesale spread (H3)", Spec(extras=("wh_spread",)), BASE_LGBM),
     ("wh_comp", "price + origin/grade composition (H4)", Spec(extras=("wh_comp",)), BASE_LGBM),
@@ -670,3 +683,70 @@ def _final_cached(run: Run, name: str, f: Fold, compute) -> np.ndarray:
     p = compute()
     np.savez_compressed(pth, pred=p)
     return p
+
+
+# --- operational cost ----------------------------------------------------------------------------
+OPS_CANDIDATES = ["persistence", "lgbm_l1", "lgbm_l1+quantiles", "lgbm_optuna_cfg", "xgb_l1", "cat_l1", "ridge_std", "enet_std",
+                  "stat_ets", "stat_arima", "stat_theta", "stat_mstl", "nn_nhits", "nn_lstm"]  # fmt: skip
+
+
+def ops_one(run: Run, name: str, cfg: dict) -> dict:
+    """Wall time of one *daily batch* for a candidate on the last search fold's information date
+    (all series, all four horizons): feature build + fit + predict. Run with few threads and,
+    for the networks, without the GPU to mimic the CPU-only server."""
+    from agrihungry_ml.research import seqmodels
+    from agrihungry_ml.research.learners import fit_predict
+
+    fold = Fold(
+        "OPS",
+        run.table(search_folds_last(run))[0].name and search_folds_last(run).test_start,
+        search_folds_last(run).test_end,
+    )
+    ftab, tasks = run.table(fold)
+    t0 = time.perf_counter()
+    out: dict = {"candidate": name}
+    if name == "persistence":
+        out["fit_seconds"] = 0.0
+    elif name.startswith("stat_"):
+        one = np.zeros(len(tasks), bool)
+        cut = np.unique(tasks.cut[ftab.grid])[0]
+        one[np.flatnonzero(ftab.grid & (tasks.cut == cut))] = True
+        seqmodels.stats_predictions(run.pp, fold, tasks, one, [name[5:]])
+        out["fit_seconds"] = round(time.perf_counter() - t0, 2)
+        out["note"] = "one cutoff, 28 series, fit+forecast per series (no stored weights)"
+    elif name.startswith("nn_"):
+        one = np.zeros(len(tasks), bool)
+        cut = np.unique(tasks.cut[ftab.grid])[0]
+        one[np.flatnonzero(ftab.grid & (tasks.cut == cut))] = True
+        seqmodels.nn_predictions(run.pp, fold, tasks, one, name[3:], 1, cfg.get("nn_steps", 400))
+        out["fit_seconds"] = round(time.perf_counter() - t0, 2)
+        out["note"] = (
+            f"{cfg.get('nn_steps', 400)} steps, device={'cpu' if os.environ.get('CUDA_VISIBLE_DEVICES') == '-1' else 'gpu'}"
+        )
+    else:
+        spec, learner = Spec(), BASE_LGBM
+        quant = name.endswith("+quantiles")
+        key = name.replace("+quantiles", "")
+        for n, sp, ln in TABULAR_FAMILY:
+            if n == key:
+                spec, learner = sp, ln
+        fd = run.fold_data(spec, fold)
+        out["feature_seconds"] = round(time.perf_counter() - t0, 2)
+        t1 = time.perf_counter()
+        fit_predict(learner, fd)
+        if quant:
+            for a in (0.1, 0.9):
+                fit_predict({**learner, "objective": "quantile", "alpha": a}, fd)
+        out["fit_predict_seconds"] = round(time.perf_counter() - t1, 2)
+        out["train_rows"] = int(len(fd.y_tr))
+        out["fit_seconds"] = round(time.perf_counter() - t0, 2)
+    from agrihungry_ml.models.boosting_compare import peak_memory_mb
+
+    out["peak_memory_mib"] = peak_memory_mb()
+    return out
+
+
+def search_folds_last(run: Run) -> Fold:
+    from agrihungry_ml.research.folds import search_folds
+
+    return search_folds()[-1]

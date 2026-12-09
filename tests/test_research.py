@@ -333,3 +333,119 @@ def test_wholesale_error_message_hides_the_key(tmp_path: Path) -> None:
 
 def test_row_helper_is_importable() -> None:  # keeps the shared fixture import honest
     assert row("2025-01-01", 1000)["obs_date"] == "2025-01-01"
+
+
+# --- search trend ------------------------------------------------------------------------------
+def _trend_body(
+    scale: float = 1.0, groups=("onion_price", "onion"), start=date(2025, 1, 1), n=400
+) -> str:
+    res = []
+    for g in groups:
+        data = [
+            {
+                "period": (start + timedelta(days=i)).isoformat(),
+                "ratio": (1 + (i % 7)) * scale * (1 if g == "onion" else 0.01),
+            }
+            for i in range(n)
+        ]
+        res.append({"title": g, "keywords": [g], "data": data})
+    return json.dumps(
+        {"startDate": start.isoformat(), "endDate": "x", "timeUnit": "date", "results": res}
+    )
+
+
+def test_trend_collector_caps_hides_keys_and_resumes(tmp_path: Path) -> None:
+    from agrihungry_ml.collection import naver_trend as nt
+
+    seen: list[dict] = []
+
+    def post(url, headers, body):
+        seen.append(headers)
+        return _trend_body()
+
+    n = nt.collect(
+        tmp_path,
+        "ID-SECRET",
+        "PW-SECRET",
+        date(2025, 1, 1),
+        date(2025, 12, 31),
+        post=post,
+        sleep=lambda s: None,
+    )
+    assert n == 2 and len(seen) == 2 and seen[0]["X-NCP-APIGW-API-KEY-ID"] == "ID-SECRET"
+    log = (tmp_path / "calls.jsonl").read_text(encoding="utf-8")
+    assert "ID-SECRET" not in log and "PW-SECRET" not in log
+    assert (
+        nt.collect(
+            tmp_path,
+            "i",
+            "p",
+            date(2025, 1, 1),
+            date(2025, 12, 31),
+            post=post,
+            sleep=lambda s: None,
+        )
+        == 0
+    )
+
+    def boom(url, headers, body):
+        raise OSError("bad PW-SECRET")
+
+    with pytest.raises(KmaError) as exc:
+        nt.collect(
+            tmp_path / "x",
+            "ID-SECRET",
+            "PW-SECRET",
+            date(2025, 1, 1),
+            date(2025, 2, 1),
+            post=boom,
+            sleep=lambda s: None,
+        )
+    assert "PW-SECRET" not in str(exc.value)
+    capped = nt.collect(
+        tmp_path / "y",
+        "i",
+        "p",
+        date(2025, 1, 1),
+        date(2025, 2, 1),
+        max_requests=1,
+        post=post,
+        sleep=lambda s: None,
+    )
+    assert capped == 1
+
+
+def test_trend_renormalisation_ignores_the_future_maximum() -> None:
+    from agrihungry_ml.collection import naver_trend as nt
+
+    base = np.abs(np.sin(np.arange(300) / 9.0)) + 0.1
+    future = base.copy()
+    future[250:] *= 50.0  # a later, much larger peak
+    a, b = nt.renormalise(base, 200), nt.renormalise(future, 200)
+    assert np.array_equal(a[:201], b[:201]) and np.nanmax(a[:201]) == pytest.approx(100.0)
+    assert np.isnan(nt.renormalise(np.zeros(10), 5)).all()  # zero search volume: undefined, not 0/0
+
+
+def test_trend_features_invariant_to_the_request_period(tmp_path: Path) -> None:
+    from agrihungry_ml.collection import naver_trend as nt
+    from agrihungry_ml.research import external
+
+    p = _panel(_rows())
+    f = fo.Fold("T", date(2025, 6, 1), date(2025, 8, 31))
+    outs = []
+    for k, scale_future in enumerate((1.0, 40.0)):
+        d = tmp_path / str(k)
+        (d / "raw").mkdir(parents=True)
+        body = json.loads(_trend_body(1.0, ("onion_price", "onion"), p.start, p.n_days))
+        for res in body["results"]:
+            for rec in res["data"]:
+                if date.fromisoformat(rec["period"]) > f.info_date:
+                    rec["ratio"] *= scale_future
+        (d / "raw" / "onion_a_b.json").write_text(json.dumps(body), encoding="utf-8")
+        outs.append(external.trend_features(d, p, f))
+    c = p.idx(f.info_date)
+    for name in outs[0]:
+        assert np.array_equal(
+            outs[0][name][:, : c + 1], outs[1][name][:, : c + 1], equal_nan=True
+        ), name
+    assert nt  # module imported

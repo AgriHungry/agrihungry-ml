@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -11,7 +12,7 @@ from agrihungry_ml.research.core import IDS, FoldData
 
 SEED = 115
 MIN_TRAIN = 100
-THREADS = 4
+THREADS = int(os.environ.get("AGRI_THREADS", "4"))
 
 
 def _lgb_params(cfg: dict[str, Any]) -> dict[str, Any]:

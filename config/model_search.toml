@@ -21,4 +21,4 @@ top_k = 3                 # ensemble members (one per technique family)
 
 [final]
 # Decided from search-fold (cross-validation) scores only, then scored once on the sealed window.
-candidates = []
+candidates = ["lgbm_l1", "cat_l1", "xgb_l1", "ens_median:lgbm_l1+cat_l1+xgb_l1", "wh_all", "wh_spread", "nn_nhits_s1"]
