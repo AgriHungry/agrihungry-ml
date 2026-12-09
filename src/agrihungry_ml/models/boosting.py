@@ -30,6 +30,7 @@ from agrihungry_ml.models.baselines import (
     RollingObserved,
     SeriesHistory,
 )
+from agrihungry_ml.models.weather import WEATHER_LOCAL_NAMES, WEATHER_ORIGIN_NAMES
 from agrihungry_ml.preprocessing.region_daily import DailyAggregate, SeriesKey
 
 NAN = float("nan")
@@ -65,6 +66,15 @@ FEATURE_SETS: dict[str, tuple[str, ...]] = {
     "full": FEATURE_NAMES,
     "no_cross": tuple(f for f in FEATURE_NAMES if f not in CROSS_FEATURES),
 }
+
+# Weather feature columns follow the price columns, so column indexes of the price features are
+# the same with and without weather and a price-only run is bit-identical to before.
+WEATHER_FEATURE_SETS: dict[str, tuple[str, ...]] = {
+    "weather_local": (*FEATURE_NAMES, *WEATHER_LOCAL_NAMES),
+    "weather_local+origin": (*FEATURE_NAMES, *WEATHER_LOCAL_NAMES, *WEATHER_ORIGIN_NAMES),
+}
+ALL_FEATURE_NAMES = (*FEATURE_NAMES, *WEATHER_LOCAL_NAMES, *WEATHER_ORIGIN_NAMES)
+ALL_FEATURE_SETS = {**FEATURE_SETS, **WEATHER_FEATURE_SETS}
 
 _PERSISTENCE = Persistence()
 _ROLLING = RollingObserved("mean")
@@ -204,8 +214,8 @@ class BoostingConfig:
         )
 
     def columns(self) -> list[int]:
-        names = FEATURE_SETS[self.feature_set]
-        return [i for i, f in enumerate(FEATURE_NAMES) if f in names]
+        names = ALL_FEATURE_SETS[self.feature_set]
+        return [i for i, f in enumerate(ALL_FEATURE_NAMES) if f in names]
 
     def params(self, objective: str, alpha: float | None = None) -> dict[str, Any]:
         p: dict[str, Any] = {
@@ -249,8 +259,8 @@ class BoostingLogRatio:
     def fit(self, samples: dict[int, tuple[Sequence[Sequence[float]], Sequence[float]]]) -> None:
         np, lgb = require_lightgbm()
         cols = self.config.columns()
-        cat = [FEATURE_SETS[self.config.feature_set].index(c) for c in CATEGORICAL]
-        names = [FEATURE_NAMES[i] for i in cols]
+        cat = [ALL_FEATURE_SETS[self.config.feature_set].index(c) for c in CATEGORICAL]
+        names = [ALL_FEATURE_NAMES[i] for i in cols]
         models: dict[int, dict[str, Any]] = {}
         counts: dict[int, int] = {}
         for h, (rows, labels) in sorted(samples.items()):

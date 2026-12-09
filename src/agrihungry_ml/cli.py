@@ -9,7 +9,14 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from agrihungry_ml import __version__, collect_cli, daily_cli, experiment_cli, handoff_cli
+from agrihungry_ml import (
+    __version__,
+    collect_cli,
+    daily_cli,
+    experiment_cli,
+    handoff_cli,
+    weather_cli,
+)
 from agrihungry_ml.config import DEFAULT_ENV_FILE, EnvFileNotFoundError, load_config
 
 if TYPE_CHECKING:
@@ -133,6 +140,7 @@ def _build_parser() -> argparse.ArgumentParser:
     daily_cli.add_parser(subparsers)
     experiment_cli.add_parser(subparsers)
     handoff_cli.add_parser(subparsers)
+    weather_cli.add_parser(subparsers)
     return parser
 
 
@@ -334,6 +342,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return experiment_cli.run_boosting(args)
     if args.command == "long-horizon-compare":
         return experiment_cli.run_long_horizon(args)
+    if args.command == "weather-collect":
+        return weather_cli.run(args)
     if args.command == "be-handoff":
         return handoff_cli.run(args)
     parser.print_help(sys.stderr)

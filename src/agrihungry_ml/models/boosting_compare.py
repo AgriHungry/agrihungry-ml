@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 import sys
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import product
@@ -186,18 +186,26 @@ def _tune(
     lag: int,
     train_end: date,
     seed: int,
+    *,
+    grid: Sequence[BoostingConfig] | None = None,
+    featurize: Callable[[Sequence[bt.Task]], list[Sample | None]] | None = None,
 ) -> tuple[dict[str, Any], BoostingConfig]:
-    """Choose a configuration on the tuning window only (labels <= tune_start - lag)."""
+    """Choose a configuration on the tuning window only (labels <= tune_start - lag).
+
+    ``grid`` and ``featurize`` default to the price-only grid and price features; the weather
+    experiment passes its own (``boosting_weather_compare``).
+    """
     tune_start = train_end + timedelta(days=1)
     label_cutoff = bt.fit_label_cutoff(tune_start, lag)
     fit_samples = [s for s in train if s.task.target <= label_cutoff]
     if any(s.task.cutoff >= s.task.target for s in fit_samples):
         raise AssertionError("TUNE_FEATURE_CUTOFF_NOT_BEFORE_TARGET")
-    eval_samples = [s for s in _features(ctx, tune_tasks) if s is not None]
+    make = featurize or (lambda tasks: _features(ctx, tasks))
+    eval_samples = [s for s in make(tune_tasks) if s is not None]
     by_h = _by_horizon(fit_samples)
     table: list[dict[str, Any]] = []
     best: tuple[float, BoostingConfig, dict[str, Any]] | None = None
-    for cfg in _grid(seed):
+    for cfg in grid if grid is not None else _grid(seed):
         model = BoostingLogRatio(cfg, intervals=False)
         model.fit(by_h)
         preds = _predict_all(model, eval_samples)
