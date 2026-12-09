@@ -39,6 +39,9 @@ def add_parser(subparsers) -> None:
         "--parts", default=None, help="family stage only: comma list of tab,stats,nn,optuna,summary"
     )
     p.add_argument("--out-dir", type=Path, default=None, help="override run.out_dir")
+    p.add_argument(
+        "--env-file", type=Path, default=None, help="collect-* stages: key file (never printed)"
+    )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -56,6 +59,8 @@ def run(args: argparse.Namespace) -> int:
         fam["parts"] = args.parts.split(",")
     t0 = time.perf_counter()
     stage = args.stage
+    if stage.startswith("collect-"):
+        return _collect(stage, cfg, args.env_file)
     if stage == "repro":
         from agrihungry_ml.research import report
 
@@ -97,4 +102,38 @@ def run(args: argparse.Namespace) -> int:
         elif st == "final":
             search.stage_final(run_, cfg, boot)
     print(f"elapsed {time.perf_counter() - t0:.0f}s", flush=True)
+    return 0
+
+
+def _collect(stage: str, cfg: dict, env_file: Path | None) -> int:
+    """Network stages (public-data portal / NAVER API HUB). Caps are enforced in the modules."""
+    from datetime import date
+
+    from agrihungry_ml.collection import kat_sale, kma_asos, naver_trend
+
+    start, end = date(2019, 9, 1), date(2026, 11, 29)
+    try:
+        if stage == "collect-wholesale":
+            key = kma_asos.load_key(env_file)
+            run_dir = Path(cfg["data"]["wholesale_dir"])
+            days = [
+                d for d in kat_sale.daterange(start, end) if d.weekday() != 6
+            ]  # Sundays: 0 rows in samples
+            for tag, flt in (
+                ("onion", {"gds_lclsf_cd": "12", "gds_mclsf_cd": "01"}),
+                ("apple", {"gds_lclsf_cd": "06", "gds_mclsf_cd": "01"}),
+            ):
+                rep = kat_sale.collect_days(
+                    run_dir, key, days, kat_sale.MARKET_SEOUL_GARAK, tag, flt, rows=1000, workers=4
+                )
+                print(f"{tag}: requests={rep.requests} skipped={rep.skipped} stopped={rep.stopped}")
+                if rep.stopped:
+                    return 5
+        else:
+            kid, secret = naver_trend.load_keys(env_file)
+            n = naver_trend.collect(Path(cfg["data"]["naver_dir"]), kid, secret, start, end)
+            print(f"requests sent: {n}")
+    except (kma_asos.KmaError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 3
     return 0
