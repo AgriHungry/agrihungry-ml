@@ -1,0 +1,55 @@
+{
+  "stations_schema": 1,
+  "stations_id": "scrum115-asos-stations-v1",
+  "source": {
+    "name": "KMA ASOS daily observations (data.go.kr AsosDalyInfoService/getWthrDataList)",
+    "note": "No secret in this file. Station ids and names are checked against the stnNm field of the API responses (weather-collect prints mismatches). Distances are rough, from city-centre coordinates known to the author, NOT read from an official station list: verification of exact distances is marked unconfirmed in docs/scrum115-boosting-candidate.md."
+  },
+  "stations": {
+    "101": "춘천",
+    "105": "강릉",
+    "108": "서울",
+    "119": "수원",
+    "131": "청주",
+    "136": "안동",
+    "138": "포항",
+    "146": "전주",
+    "155": "창원",
+    "165": "목포",
+    "174": "순천",
+    "184": "제주",
+    "232": "천안",
+    "263": "의령군",
+    "272": "영주",
+    "276": "청송군",
+    "278": "의성",
+    "285": "합천",
+    "288": "밀양"
+  },
+  "region_stations": {
+    "3111": {"region": "수원", "station": "119", "basis": "same city"},
+    "3112": {"region": "성남", "station": "108", "basis": "no ASOS in Seongnam; Seoul (~20 km) and Suwon (~20 km) are about equally far, Seoul chosen"},
+    "3138": {"region": "고양", "station": "108", "basis": "no ASOS in Goyang; Seoul is nearest (~15 km)"},
+    "3145": {"region": "용인", "station": "119", "basis": "no ASOS in Yongin; Suwon is nearest (~20 km)"},
+    "3211": {"region": "춘천", "station": "101", "basis": "same city"},
+    "3214": {"region": "강릉", "station": "105", "basis": "same city"},
+    "3311": {"region": "청주", "station": "131", "basis": "same city"},
+    "3411": {"region": "천안", "station": "232", "basis": "same city"},
+    "3511": {"region": "전주", "station": "146", "basis": "same city"},
+    "3613": {"region": "순천", "station": "174", "basis": "same city"},
+    "3711": {"region": "포항", "station": "138", "basis": "same city"},
+    "3714": {"region": "안동", "station": "136", "basis": "same city"},
+    "3814": {"region": "창원", "station": "155", "basis": "same city"},
+    "3911": {"region": "제주", "station": "184", "basis": "same city (Jeju city, station 184)"}
+  },
+  "origin_stations": {
+    "onion": {
+      "stations": ["165", "285", "263", "288"],
+      "basis": "Jeonnam Muan: Mokpo (165) is the ASOS next to Muan. Gyeongnam Changnyeong has no ASOS: Hapcheon (285), Uiryeong (263) and Miryang (288) are the surrounding stations; their plain mean is used"
+    },
+    "apple": {
+      "stations": ["272", "276", "278"],
+      "basis": "northern Gyeongbuk apple belt: Yeongju (272), Cheongsong (276), Uiseong (278); their plain mean is used"
+    }
+  }
+}

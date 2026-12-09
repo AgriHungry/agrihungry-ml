@@ -31,6 +31,8 @@ DEFAULT_YEAR_ARTIFACT_DIR = Path("reports/forecast_year_artifact")
 DEFAULT_LONG_HORIZON_DIR = Path("reports/long_horizon")
 DEFAULT_YEAR_CANDIDATE_DIR = Path("reports/forecast_year_candidate")
 DEFAULT_BOOSTING_DIR = Path("reports/boosting_compare")
+DEFAULT_WEATHER_CSV = Path("data/processed/weather/asos_daily.csv")
+DEFAULT_WEATHER_STATIONS = Path("config/kma_asos_stations.json")
 
 
 def _add_artifact_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -164,6 +166,27 @@ def _add_boosting_parser(subparsers: argparse._SubParsersAction) -> None:  # typ
         "--tune-only",
         action="store_true",
         help="Stop after the tuning window: the test window is not scored or written.",
+    )
+    p.add_argument(
+        "--with-weather",
+        action="store_true",
+        help=(
+            "Also tune and score a model with past-weather features (KMA ASOS, from "
+            "weather-collect) next to the price-only model. If the weather file is missing the "
+            "reason is printed and the price-only experiment runs instead."
+        ),
+    )
+    p.add_argument(
+        "--weather-csv",
+        type=Path,
+        default=DEFAULT_WEATHER_CSV,
+        help=f"Merged ASOS daily file (default: {DEFAULT_WEATHER_CSV}).",
+    )
+    p.add_argument(
+        "--weather-stations",
+        type=Path,
+        default=DEFAULT_WEATHER_STATIONS,
+        help=f"Region/origin to station mapping (default: {DEFAULT_WEATHER_STATIONS}).",
     )
 
 
@@ -568,6 +591,7 @@ def run_boosting(args: argparse.Namespace) -> int:
     from agrihungry_ml.models import backtest as bt
     from agrihungry_ml.models import boosting as bo
     from agrihungry_ml.models import boosting_compare as bc
+    from agrihungry_ml.models import boosting_weather_compare as bw
     from agrihungry_ml.preprocessing.region_daily import AggregationError
 
     try:
@@ -589,11 +613,30 @@ def run_boosting(args: argparse.Namespace) -> int:
     for name in ("train_end", "tune_end", "test_end", "seed"):
         if getattr(args, name) is not None:
             kwargs[name] = getattr(args, name)
+    use_weather = args.with_weather
+    if use_weather and not (args.weather_csv.is_file() and args.weather_stations.is_file()):
+        print(
+            f"note: WEATHER_FILE_MISSING ({args.weather_csv} or {args.weather_stations}); run "
+            "weather-collect first. Running the price-only experiment instead.",
+            file=sys.stderr,
+        )
+        use_weather = False
     started = time.perf_counter()
     try:
-        result = bc.run_experiment(
-            snapshot, horizons=horizons, lags=lags, tune_only=args.tune_only, **kwargs
-        )
+        if use_weather:
+            result = bw.run_experiment(
+                snapshot,
+                args.weather_csv,
+                args.weather_stations,
+                horizons=horizons,
+                lags=lags,
+                tune_only=args.tune_only,
+                **kwargs,
+            )
+        else:
+            result = bc.run_experiment(
+                snapshot, horizons=horizons, lags=lags, tune_only=args.tune_only, **kwargs
+            )
     except (bt.SnapshotError, AggregationError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_INPUT
@@ -608,11 +651,14 @@ def run_boosting(args: argparse.Namespace) -> int:
         return EXIT_INPUT
     target.mkdir(parents=True, exist_ok=True)
     stem = "boosting_tuning" if args.tune_only else "boosting_compare"
+    if use_weather:
+        stem = "boosting_weather_tuning" if args.tune_only else "boosting_weather_compare"
     json_path = target / f"{stem}.json"
     md_path = target / f"{stem}.md"
     meta_path = target / f"{stem}_run.json"
     json_path.write_text(bt.dump_json(result), encoding="utf-8", newline="\n")
-    md_path.write_text(bc.render_markdown(result), encoding="utf-8", newline="\n")
+    render = bw.render_markdown if use_weather else bc.render_markdown
+    md_path.write_text(render(result), encoding="utf-8", newline="\n")
     meta = {
         "elapsed_seconds": round(elapsed, 1),
         "peak_memory_mib": bc.peak_memory_mb(),
@@ -623,8 +669,15 @@ def run_boosting(args: argparse.Namespace) -> int:
     meta_path.write_text(bt.dump_json(meta), encoding="utf-8", newline="\n")
     t = result["tuning"]
     print(f"snapshot: {result['input']['snapshot_id']} rows={result['input']['market_rows']}")
-    print(f"tuning (lag {t['lag_days']}): selected {t['selected']} score={t['selected_score']}")
-    print(f"tuning interval: {t['interval_on_tuning_window']}")
+    if use_weather:
+        for name in ("price_only", "weather"):
+            print(
+                f"tuning {name}: selected {t[name]['selected']} score={t[name]['selected_score']}"
+            )
+        print(f"tuning winner over the combined grid: {t['overall']['winner']}")
+    else:
+        print(f"tuning (lag {t['lag_days']}): selected {t['selected']} score={t['selected_score']}")
+        print(f"tuning interval: {t['interval_on_tuning_window']}")
     for r in result["runs"]:
         lc = r["leakage_checks"]
         print(
