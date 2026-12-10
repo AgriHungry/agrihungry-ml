@@ -12,6 +12,7 @@ Bundles (``Spec.extras``):
 * ``wx_growth`` - production-area summary of the latest growth phases (assumed phase dates).
 * ``wh_basic`` / ``wh_spread`` / ``wh_comp`` - Seoul-Garak wholesale settlement: level/volume,
   retail-minus-wholesale spread, origin/grade composition (see ``wholesale``).
+* ``wh_delay=N`` / ``wh_gap=N`` / ``wh_stale=N`` - modifiers of the wholesale bundles.
 * ``rel_items`` - related-item prices (KAMIS), ``leadlag`` - cross-region lead/lag.
 """
 
@@ -277,7 +278,10 @@ def provider(cfg: dict):
         if wx is not None and b & {"wx_short", "wx_lagcum", "wx_origin", "wx_growth"}:
             out.update(wx.features(b, panel, fold))
         if wh is not None and b & {"wh_basic", "wh_spread", "wh_comp"}:
-            out.update(wh.features(b, panel, fold))
+            # "wh_delay=1" etc.: later publication / outage variants (see wholesale.features)
+            mods = dict(x.split("=") for x in b if x.startswith("wh_") and "=" in x)
+            kw = {k.removeprefix("wh_"): int(v) for k, v in mods.items()}
+            out.update(wh.features(b, panel, fold, **kw))
         if rel is not None and "rel_items" in b:
             out.update(rel.features(panel, fold))
         if trend is not None and "search_trend" in b:
