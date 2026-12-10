@@ -82,7 +82,23 @@ class WholesaleProvider:
             self._cache[key] = parse_days(self.raw_dir, item, end)
         return self._cache[key]
 
-    def features(self, bundles: set[str], panel: Panel, fold: Fold) -> dict[str, np.ndarray]:
+    def features(
+        self,
+        bundles: set[str],
+        panel: Panel,
+        fold: Fold,
+        delay: int = 0,
+        gap: int = 0,
+        stale: int = 0,
+    ) -> dict[str, np.ndarray]:
+        """Features at each panel day ``t`` from settlements of days ``<= t``.
+
+        ``delay``: publication is ``delay`` days later than the retail rule (training and test);
+        features at ``t`` use days ``<= t - delay`` and anything fitted uses
+        ``<= info - delay``. ``gap`` / ``stale`` describe a collection outage at serving time:
+        fitted statistics stay those of the healthy data, but the values are computed with the
+        last ``gap`` days missing from every window, or are those of ``stale`` days earlier.
+        """
         off = (panel.start - START).days
         s_n = len(panel.keys)
         out: dict[str, np.ndarray] = {}
@@ -90,49 +106,22 @@ class WholesaleProvider:
         st = ft.state_features(panel.price, panel.price, panel.groups())
         for i, item in enumerate(panel.item_names):
             d = self._daily(item, panel.end)
-            vol, val, topv, topval = d["vol"], d["value"], d["top_vol"], d["top_value"]
-            ok = ~np.isnan(vol)
-            v0, w0 = np.where(ok, vol, 0.0), np.where(ok, val, 0.0)
-            with np.errstate(all="ignore"), warnings.catch_warnings():
-                warnings.simplefilter("ignore", RuntimeWarning)
-                vwap = {w: _ws(w0, w) / _ws(v0, w) for w in (7, 14, 28)}
-                f: dict[str, np.ndarray] = {}
-                n7 = _ws(ok.astype(float), 7)
-                prev7 = np.full_like(vwap[7], np.nan)
-                prev7[7:] = vwap[7][:-7]
-                f["wh_p7"] = np.log(vwap[7])
-                f["wh_chg7"] = np.log(vwap[7] / prev7)
-                f["wh_chg14_28"] = np.log(vwap[14] / vwap[28])
-                f["wh_chg7_28"] = np.log(vwap[7] / vwap[28])
-                f["wh_vol7"] = np.log(_ws(v0, 7) / np.maximum(n7, 1))
-                f["wh_vol_dev"] = np.log(
-                    (_ws(v0, 7) / np.maximum(n7, 1))
-                    / (_ws(v0, 28) / np.maximum(_ws(ok.astype(float), 28), 1))
-                )
-                comp = {}
-                tv, tval = np.where(ok, np.nan_to_num(topv), 0.0), np.nan_to_num(topval)
-                comp["wh_top_share14"] = _ws(tv, 14) / _ws(v0, 14)
-                comp["wh_top_price_ratio14"] = np.log(
-                    (_ws(tval, 14) / np.maximum(_ws(tv, 14), 1)) / vwap[14]
-                )
-                hh = np.where(np.isnan(d["hhi"]), 0.0, d["hhi"])
-                okh = (~np.isnan(d["hhi"])).astype(float)
-                comp["wh_hhi14"] = _ws(hh, 14) / np.maximum(_ws(okh, 14), 1)
-                imp = np.nan_to_num(d["import_vol"])
-                comp["wh_import_share14"] = _ws(imp, 14) / np.maximum(_ws(imp, 14) + _ws(v0, 14), 1)
-                comp["wh_origin_shift"] = _origin_shift(d["_origins"], len(vol))
-                # train-only normal of log volume by day of year -> deviation
-                doy = np.array(
-                    [(START + timedelta(days=k)).timetuple().tm_yday - 1 for k in range(len(vol))]
-                )
-                lv = np.log(_ws(v0, 14) / np.maximum(_ws(ok.astype(float), 14), 1))
-                trn = (np.arange(len(vol)) <= info + off) & np.isfinite(lv)
-                prof = np.full(366, np.nan)
-                for dd in range(366):
-                    near = trn & (np.minimum(np.abs(doy - dd), 366 - np.abs(doy - dd)) <= 10)
-                    if near.sum() >= 5:
-                        prof[dd] = lv[near].mean()
-                comp["wh_vol_clim_dev"] = lv - prof[doy]
+            f, comp, wp7 = _item_features(d, info + off - delay, 0)
+            f_fit_wp7 = wp7
+            if gap:
+                f, comp, wp7 = _item_features(d, info + off - delay, gap, fitted_from=0)
+                # an emptied window gives log(0): treat it as missing, like any other gap
+                f = {k: np.where(np.isfinite(v), v, np.nan) for k, v in f.items()}
+                comp = {k: np.where(np.isfinite(v), v, np.nan) for k, v in comp.items()}
+            late = delay + stale
+            if late:
+                f = {k: _later(v, late) for k, v in f.items()}
+                comp = {k: _later(v, late) for k, v in comp.items()}
+                wp7 = _later(wp7, late)
+            if delay:
+                f_fit_wp7 = _later(f_fit_wp7, delay)
+            elif not (gap or stale):
+                f_fit_wp7 = wp7
             rows = np.flatnonzero(panel.item == i)
             for name, arr in {**f, **comp}.items():
                 bundle = "wh_comp" if name in comp else "wh_basic"
@@ -141,11 +130,14 @@ class WholesaleProvider:
                 a = out.setdefault(name, np.full((s_n, panel.n_days), np.nan))
                 a[rows] = arr[off : off + panel.n_days]
             if "wh_spread" in bundles:
-                wp7 = vwap[7][off : off + panel.n_days]
+                now = wp7[off : off + panel.n_days]
+                fit = f_fit_wp7[off : off + panel.n_days]
                 for s in rows:
-                    spread = np.log(st["last"][s] / wp7)
+                    with np.errstate(all="ignore"):
+                        spread = np.log(st["last"][s] / now)
+                        healthy = np.log(st["last"][s] / fit)
                     trn = np.arange(panel.n_days) <= info
-                    ref = spread[trn & np.isfinite(spread)]
+                    ref = healthy[trn & np.isfinite(healthy)]
                     mu, sd = (ref.mean(), ref.std()) if len(ref) > 50 else (np.nan, np.nan)
                     out.setdefault("wh_spread", np.full((s_n, panel.n_days), np.nan))[s] = spread
                     out.setdefault("wh_spread_dev", np.full((s_n, panel.n_days), np.nan))[s] = (
@@ -154,7 +146,80 @@ class WholesaleProvider:
         return out
 
 
-def _origin_shift(shares_by_day: dict[int, dict[str, float]], n: int) -> np.ndarray:
+def _later(a: np.ndarray, k: int) -> np.ndarray:
+    """out[t] = a[t - k] (NaN for the first k days)."""
+    out = np.full(len(a), np.nan)
+    out[k:] = a[: len(a) - k]
+    return out
+
+
+def _roll(x: np.ndarray, w: int, skip: int) -> np.ndarray:
+    """Sum of x over days (t - w, t - skip] - the last ``skip`` days of the window are missing."""
+    if skip <= 0:
+        return _ws(x, w)
+    if skip >= w:
+        return np.zeros(len(x))
+    return np.nan_to_num(_later(_ws(x, w - skip), skip))
+
+
+def _item_features(d: dict, fit_hi: int, gap: int, fitted_from: int | None = None):
+    """(level/change features, composition features, 7-day price) of one item on the wholesale
+    day index. ``fit_hi``: last day used for the volume climatology. With ``fitted_from=0``
+    the climatology comes from the gap-free series (outage at serving time only)."""
+    vol, val, topv, topval = d["vol"], d["value"], d["top_vol"], d["top_value"]
+    ok = ~np.isnan(vol)
+    v0, w0 = np.where(ok, vol, 0.0), np.where(ok, val, 0.0)
+    okf = ok.astype(float)
+
+    def roll(x, w):
+        return _roll(x, w, gap)
+
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        vwap = {w: roll(w0, w) / roll(v0, w) for w in (7, 14, 28)}
+        f: dict[str, np.ndarray] = {}
+        n7 = roll(okf, 7)
+        if gap <= 7:  # the previous week is complete: plain shift of the 7-day price
+            prev7 = _later(_ws(w0, 7) / _ws(v0, 7), 7)
+        else:
+            prev7 = _roll(w0, 14, gap) / _roll(v0, 14, gap)
+        f["wh_p7"] = np.log(vwap[7])
+        f["wh_chg7"] = np.log(vwap[7] / prev7)
+        f["wh_chg14_28"] = np.log(vwap[14] / vwap[28])
+        f["wh_chg7_28"] = np.log(vwap[7] / vwap[28])
+        f["wh_vol7"] = np.log(roll(v0, 7) / np.maximum(n7, 1))
+        f["wh_vol_dev"] = np.log(
+            (roll(v0, 7) / np.maximum(n7, 1)) / (roll(v0, 28) / np.maximum(roll(okf, 28), 1))
+        )
+        comp = {}
+        tv, tval = np.where(ok, np.nan_to_num(topv), 0.0), np.nan_to_num(topval)
+        comp["wh_top_share14"] = roll(tv, 14) / roll(v0, 14)
+        comp["wh_top_price_ratio14"] = np.log(
+            (roll(tval, 14) / np.maximum(roll(tv, 14), 1)) / vwap[14]
+        )
+        hh = np.where(np.isnan(d["hhi"]), 0.0, d["hhi"])
+        okh = (~np.isnan(d["hhi"])).astype(float)
+        comp["wh_hhi14"] = roll(hh, 14) / np.maximum(roll(okh, 14), 1)
+        imp = np.nan_to_num(d["import_vol"])
+        comp["wh_import_share14"] = roll(imp, 14) / np.maximum(roll(imp, 14) + roll(v0, 14), 1)
+        comp["wh_origin_shift"] = _origin_shift(d["_origins"], len(vol), gap)
+        # train-only normal of log volume by day of year -> deviation
+        doy = np.array(
+            [(START + timedelta(days=k)).timetuple().tm_yday - 1 for k in range(len(vol))]
+        )
+        lv = np.log(roll(v0, 14) / np.maximum(roll(okf, 14), 1))
+        ref = lv if fitted_from is None else np.log(_ws(v0, 14) / np.maximum(_ws(okf, 14), 1))
+        trn = (np.arange(len(vol)) <= fit_hi) & np.isfinite(ref)
+        prof = np.full(366, np.nan)
+        for dd in range(366):
+            near = trn & (np.minimum(np.abs(doy - dd), 366 - np.abs(doy - dd)) <= 10)
+            if near.sum() >= 5:
+                prof[dd] = ref[near].mean()
+        comp["wh_vol_clim_dev"] = lv - prof[doy]
+    return f, comp, vwap[7]
+
+
+def _origin_shift(shares_by_day: dict[int, dict[str, float]], n: int, gap: int = 0) -> np.ndarray:
     """L1 distance between the province volume shares of the last 14 days and the 28 days before."""
     out = np.full(n, np.nan)
     days = sorted(shares_by_day)
@@ -162,10 +227,10 @@ def _origin_shift(shares_by_day: dict[int, dict[str, float]], n: int) -> np.ndar
         cur: dict[str, float] = {}
         old: dict[str, float] = {}
         for k in days:
-            if i - 13 <= k <= i:
+            if i - 13 <= k <= i - gap:
                 for r, v in shares_by_day[k].items():
                     cur[r] = cur.get(r, 0) + v
-            elif i - 41 <= k < i - 13:
+            elif i - 41 <= k < i - 13 and k <= i - gap:
                 for r, v in shares_by_day[k].items():
                     old[r] = old.get(r, 0) + v
         tc, to = sum(cur.values()), sum(old.values())

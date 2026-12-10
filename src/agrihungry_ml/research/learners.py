@@ -25,7 +25,7 @@ def _lgb_params(cfg: dict[str, Any]) -> dict[str, Any]:
         "num_leaves": cfg.get("leaves", 7),
         "min_child_samples": cfg.get("min_child", 50),
         "feature_fraction": cfg.get("colsample", 0.8),
-        "bagging_fraction": 0.8,
+        "bagging_fraction": cfg.get("bagging", 0.8),
         "bagging_freq": 1,
         "lambda_l2": cfg.get("l2", 1.0),
         "seed": cfg.get("seed", SEED),
@@ -48,7 +48,10 @@ def _fit_lgbm(cfg, names, x, y, w, xt):
     ds = lgb.Dataset(
         x, label=y, weight=w, feature_name=names, categorical_feature=cat, free_raw_data=False
     )
-    m = lgb.train(_lgb_params(cfg), ds, num_boost_round=cfg.get("trees", 100))
+    params = _lgb_params(cfg)
+    if cfg.get("monotone"):  # {feature name: -1 / +1}; not supported with the L1 objective
+        params["monotone_constraints"] = [cfg["monotone"].get(n, 0) for n in names]
+    m = lgb.train(params, ds, num_boost_round=cfg.get("trees", 100))
     return m.predict(xt)
 
 
@@ -60,8 +63,9 @@ def _fit_xgb(cfg, names, x, y, w, xt):
     ]
     m = xgb.XGBRegressor(
         objective=obj, n_estimators=cfg.get("trees", 150), max_depth=cfg.get("depth", 3),
-        learning_rate=cfg.get("lr", 0.05), subsample=0.8, colsample_bytree=0.8,
-        min_child_weight=cfg.get("min_child", 20), reg_lambda=1.0, tree_method="hist",
+        learning_rate=cfg.get("lr", 0.05), subsample=cfg.get("bagging", 0.8),
+        colsample_bytree=cfg.get("colsample", 0.8),
+        min_child_weight=cfg.get("min_child", 20), reg_lambda=cfg.get("l2", 1.0), tree_method="hist",
         n_jobs=THREADS, random_state=cfg.get("seed", SEED), verbosity=0,
     )  # fmt: skip
     m.fit(x, y, sample_weight=w)

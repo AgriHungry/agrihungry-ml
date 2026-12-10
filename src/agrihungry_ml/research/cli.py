@@ -24,7 +24,16 @@ STAGES = (
     "collect-wholesale",
     "collect-trend",
     "all",
+    "deep",
+    "trees",
+    "wh-deep",
+    "stats-extra",
+    "combine",
+    "final-followup",
+    "ops-followup",
+    "ops-followup-one",
 )
+FOLLOWUP = STAGES[STAGES.index("deep") :]
 
 
 def add_parser(subparsers) -> None:
@@ -41,9 +50,7 @@ def add_parser(subparsers) -> None:
     )
     p.add_argument("--config", type=Path, default=Path("config/model_search.toml"))
     p.add_argument("--stage", choices=STAGES, default="all")
-    p.add_argument(
-        "--parts", default=None, help="family stage only: comma list of tab,stats,nn,optuna,summary"
-    )
+    p.add_argument("--parts", default=None, help="family / follow-up stages: comma list of parts")
     p.add_argument("--out-dir", type=Path, default=None, help="override run.out_dir")
     p.add_argument(
         "--env-file", type=Path, default=None, help="collect-* stages: key file (never printed)"
@@ -67,6 +74,10 @@ def run(args: argparse.Namespace) -> int:
     stage = args.stage
     if stage.startswith("collect-"):
         return _collect(stage, cfg, args.env_file)
+    if stage in FOLLOWUP:
+        from agrihungry_ml.research import followup
+
+        return followup.run_stage(args, cfg, out)
     if stage == "repro":
         from agrihungry_ml.research import report
 

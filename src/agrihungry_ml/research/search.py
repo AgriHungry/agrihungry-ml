@@ -398,14 +398,26 @@ def _past_q(tables, preds, k: int, item: int, h: int, recent: int | None):
     return np.concatenate(rs) if rs else np.array([])
 
 
-def stage_intervals(run: Run, folds: list[Fold], family: dict, boot: int = 500) -> dict:
+def stage_intervals(
+    run: Run,
+    folds: list[Fold],
+    family: dict,
+    boot: int = 500,
+    spec: Spec | None = None,
+    tag: str = "",
+) -> dict:
     """Compare native quantile models, empirical-residual quantiles and conformal calibration
     (split, rolling) for the base LightGBM and persistence. Calibration of fold k uses only the
     residuals of folds < k, so fold 1 is not scored."""
     tables = [run.table(f)[0] for f in folds]
     n_items = len(run.pp.panel.item_names)
     point, lo_n, hi_n = run.tabular(
-        "interval", "lgbm_l1_q", Spec(), BASE_LGBM, folds, quantiles={"lo": 0.1, "hi": 0.9}
+        "interval",
+        f"lgbm_l1_q{tag}",
+        spec or Spec(),
+        BASE_LGBM,
+        folds,
+        quantiles={"lo": 0.1, "hi": 0.9},
     )
     pers = [t.last for t in tables]
     methods: dict[str, tuple[list, list]] = {}
@@ -485,7 +497,7 @@ def stage_intervals(run: Run, folds: list[Fold], family: dict, boot: int = 500) 
             "fold_coverage_sd": float(np.nanstd(per_fold, ddof=1)),
             "scored_folds": [f.name for f in folds[1:]],
         }
-    write_json(run.out / "intervals.json", res)
+    write_json(run.out / f"intervals{tag}.json", res)
     return res
 
 
