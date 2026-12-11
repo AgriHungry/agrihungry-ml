@@ -10,7 +10,8 @@ files on disk and the checksums recorded in ``sample_metadata.json``.
 Outputs (``out_dir``, written once):
 
 - ``market_rows.csv``: every MARKET row inside its request fragment (``rows.csv`` columns),
-  including null/``-`` prices with ``price_status`` and ``disposition`` (never 0).
+  including null/``-`` prices with ``price_status`` and ``disposition`` (never 0), except
+  ``QUARANTINE_NONPOSITIVE_PRICE`` rows (the BE loader refuses a whole snapshot over them).
 - ``market_observations.csv``: only the valid MARKET observations (``observations.csv``
   columns).
 - ``manifest.json``: source/run/catalog/implementation identities, upstream hashes, counts,
@@ -48,13 +49,15 @@ UPSTREAM_PROCESSED = ("rows.csv", "observations.csv", "quarantine.csv")
 
 RULES = {
     "market_rows": "rows.csv rows with row_type == MARKET and date_status == VALID (date inside "
-    "the request fragment); every such row is kept with its disposition",
+    "the request fragment); every such row is kept with its disposition, except "
+    "QUARANTINE_NONPOSITIVE_PRICE",
     "market_observations": "observations.csv rows with row_type == MARKET (identical "
     "duplicates already collapsed upstream with source_row_count)",
     "null_prices": "null/empty/'-' prices stay in market_rows.csv with price_status and "
     "disposition NULL_PRICE and an empty price_krw; never 0, never in market_observations.csv",
     "excluded": "SOURCE_AVERAGE (평균), SOURCE_NORMAL_YEAR (평년), OTHER and rows outside the "
-    "request fragment (QUARANTINE_OUT_OF_REQUEST_RANGE) stay only in the upstream files",
+    "request fragment (QUARANTINE_OUT_OF_REQUEST_RANGE) and zero/negative-price MARKET rows "
+    "(QUARANTINE_NONPOSITIVE_PRICE) stay only in the upstream files",
     "market_code": "official table mapping by region + market name only; otherwise empty "
     "market_code with market_code_status UNKNOWN (never inferred, never merged)",
     "not_done": "no gap filling, imputation, outlier removal, market merging, averaging, "
@@ -159,7 +162,11 @@ def render(
     """Validate the inputs; return the CSV texts and the manifest object (nothing written)."""
     run, inputs, all_rows, derived, meta = _load_validated(run_dir, processed_dir)
     market_rows = [
-        r for r in all_rows if r["row_type"] == kq.MARKET and r["date_status"] == "VALID"
+        r
+        for r in all_rows
+        if r["row_type"] == kq.MARKET
+        and r["date_status"] == "VALID"
+        and r["disposition"] != "QUARANTINE_NONPOSITIVE_PRICE"
     ]
     market_obs = [o for o in derived.observations if o["row_type"] == kq.MARKET]
     texts = {
@@ -233,6 +240,7 @@ def render(
                     for r in all_rows
                     if r["row_type"] == kq.MARKET and r["date_status"] != "VALID"
                 ),
+                "MARKET_NONPOSITIVE_PRICE": by_type_disp[kq.MARKET]["QUARANTINE_NONPOSITIVE_PRICE"],
             },
         },
         "series": _series(market_rows, market_obs),

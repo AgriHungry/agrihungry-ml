@@ -8,6 +8,7 @@ differently here: this file only adds the new entry point's tests.
 from __future__ import annotations
 
 import contextlib
+import csv
 import io
 import json
 from datetime import UTC, date, datetime, timedelta
@@ -18,6 +19,7 @@ import pytest
 
 from agrihungry_ml import cli, daily_cli
 from agrihungry_ml.collection import kamis_probe as kp
+from agrihungry_ml.preprocessing.region_daily import aggregate
 from test_kamis_collector import (
     CATALOG,
     FAKE_CERT_ID,
@@ -42,6 +44,11 @@ def creds(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("KAMIS_CERT_KEY", FAKE_CERT_KEY)
     monkeypatch.setenv("KAMIS_CERT_ID", FAKE_CERT_ID)
     monkeypatch.chdir(tmp_path)  # no .env.local, default catalog path not resolvable here
+
+
+def _csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
 
 
 def _clock(utc: str = "2026-12-06T03:00:00") -> FakeClock:
@@ -181,6 +188,54 @@ def test_all_dash_prices_exit_10_not_0(tmp_path: Path) -> None:
     assert summary["reason"] == "NO_VALID_MARKET_OBSERVATIONS"
     assert Path(summary["snapshot"]).is_dir() and summary["complete"] is True
     assert "7,777" not in line
+
+
+@pytest.mark.parametrize("bad", ["0", "0.0", "0,000", "-0", "-5", "-1,000"])
+def test_nonpositive_market_price_is_quarantined_and_left_out(tmp_path: Path, bad: str) -> None:
+    # Per region: onion has a priced, a "-" and a nonpositive market; apple only a nonpositive one.
+    def step(url: str) -> kp.HttpResult:
+        q = _q(url)
+        regday = date.fromisoformat(q["p_startday"]).strftime("%m/%d")
+        county = COUNTY[q["p_countrycode"]]
+        if q["p_itemcode"] == "245":
+            rows = [
+                _row(county, market, regday, price, kind="양파(1kg)", item="양파")
+                for market, price in (("중앙", PRICE), ("남부", "-"), ("북부", bad))
+            ]
+        else:
+            rows = [_row(county, "중앙", regday, bad, kind="후지(10개)", item="사과")]
+        return kp.HttpResult(200, "text/plain", body(url, rows=rows), 0.01)
+
+    clock = _clock()
+    rc, summary, _ = _run(tmp_path, clock, Always(step, clock))
+    assert rc == 0
+    assert summary["market_quarantined_by_reason"] == {"QUARANTINE_NONPOSITIVE_PRICE": 10}
+    assert (summary["market_rows"], summary["market_observations"]) == (10, 5)
+
+    frozen = Path(summary["snapshot"])
+    rows = _csv(frozen / "market_rows.csv")
+    # Only what the BE loader accepts; the apple series has no row at all (not a MISSING one).
+    assert {r["disposition"] for r in rows} == {"OBSERVATION", "NULL_PRICE"}
+    assert {r["item_key"] for r in rows} == {"onion"}
+    days = [d for series in aggregate(rows).values() for d in series]
+    assert [(d.valid_market_count, d.dash_count) for d in days] == [(1, 1)] * 5
+    assert len(_csv(frozen / "market_observations.csv")) == 5
+    counts = json.loads((frozen / "manifest.json").read_text(encoding="utf-8"))["counts"]
+    assert counts["excluded_rows"]["MARKET_NONPOSITIVE_PRICE"] == 10
+
+    quarantined = _csv(tmp_path / "out" / "processed" / summary["run_id"] / "quarantine.csv")
+    assert len(quarantined) == 10
+    assert {(r["src_price"], r["price_krw"], r["price_status"]) for r in quarantined} == {
+        (bad, "", "NONPOSITIVE")
+    }
+
+
+def test_all_nonpositive_prices_exit_10(tmp_path: Path) -> None:
+    clock = _clock()
+    rc, summary, _ = _run(tmp_path, clock, Always(_fixed_price("0"), clock))
+    assert rc == 10 and summary["status"] == "NO_MARKET_OBSERVATIONS"
+    assert (summary["market_rows"], summary["market_observations"]) == (0, 0)
+    assert summary["market_quarantined_by_reason"] == {"QUARANTINE_NONPOSITIVE_PRICE": 10}
 
 
 def test_all_001_responses_exit_10(tmp_path: Path) -> None:
