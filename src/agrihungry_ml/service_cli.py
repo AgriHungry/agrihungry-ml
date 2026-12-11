@@ -61,6 +61,23 @@ def add_parser(subparsers: Any) -> None:
         help=f"Model implementation; its name is the model_version (default: {DEFAULT_MODEL}).",
     )
     p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
+    p.add_argument(
+        "--wholesale-csv",
+        type=Path,
+        help="wholesale_daily.csv of wholesale-collect (lgbm-spread-v1). Without it, or when it "
+        "is unusable or too old, the forecast is price-only.",
+    )
+    p.add_argument(
+        "--wholesale-lag",
+        type=int,
+        default=1,
+        help="Days after which a settlement is usable (default: 1, as retail prices).",
+    )
+    p.add_argument(
+        "--wholesale-mapping",
+        type=Path,
+        help="Item mapping (default: config/wholesale_items.json).",
+    )
 
 
 def _emit(code: int, status: str, base: dict[str, Any], **extra: Any) -> int:
@@ -78,6 +95,8 @@ def _emit(code: int, status: str, base: dict[str, Any], **extra: Any) -> int:
         "forecast_sha256": None,
         "elapsed_seconds": None,
         "peak_memory_mb": None,
+        "wholesale_status": None,
+        "series_by_route": None,
         "exit_code": code,
     }
     summary.update(base)
@@ -104,7 +123,7 @@ def _run(args: argparse.Namespace, base: dict[str, Any], started: float) -> int:
     from agrihungry_ml.models import service_forecast as sf
     from agrihungry_ml.models.boosting import BoostingUnavailableError
     from agrihungry_ml.models.boosting_compare import peak_memory_mb
-    from agrihungry_ml.models.service_models import MODELS
+    from agrihungry_ml.models.service_models import MODELS, LgbmSpreadV1
 
     def timing() -> dict[str, Any]:
         return {
@@ -117,7 +136,15 @@ def _run(args: argparse.Namespace, base: dict[str, Any], started: float) -> int:
     if args.lag < 1:
         print("error: LAG_MUST_BE_POSITIVE", file=sys.stderr)
         return _emit(EXIT_USAGE, "USAGE_ERROR", base, reason="LAG_MUST_BE_POSITIVE")
+    if args.wholesale_lag < 1:
+        print("error: WHOLESALE_LAG_MUST_BE_POSITIVE", file=sys.stderr)
+        return _emit(EXIT_USAGE, "USAGE_ERROR", base, reason="WHOLESALE_LAG_MUST_BE_POSITIVE")
     model = MODELS[args.model]()
+    if isinstance(model, LgbmSpreadV1):
+        model.wholesale_csv = args.wholesale_csv
+        model.wholesale_lag = args.wholesale_lag
+        if args.wholesale_mapping:
+            model.mapping_path = args.wholesale_mapping
     try:
         result = sf.run(
             model=model,
@@ -143,6 +170,12 @@ def _run(args: argparse.Namespace, base: dict[str, Any], started: float) -> int:
         return _emit(EXIT_INPUT, "OUTPUT_CONFLICT", base, reason=str(exc), **timing())
 
     summary = result.artifact["summary"]
+    wholesale = result.artifact["model"].get("wholesale")
+    if wholesale:
+        base["wholesale_status"] = wholesale["status"]
+        base["series_by_route"] = wholesale["series_by_route"]
+        if wholesale["status"] != "OK":
+            print(f"service-forecast: WHOLESALE_{wholesale['status']}", file=sys.stderr)
     return _emit(
         EXIT_OK,
         "CREATED" if result.written.created else "UNCHANGED",

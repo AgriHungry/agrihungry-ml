@@ -255,12 +255,20 @@ class BoostingLogRatio:
     name: str = "boosting_lgbm"
     models: dict[int, dict[str, Any]] | None = None
     n_train: dict[int, int] | None = None
+    # Columns appended after FEATURE_NAMES in every row (price feature sets only), SCRUM-125.
+    extra_features: tuple[str, ...] = ()
+
+    def _columns(self) -> list[int]:
+        extra = range(len(FEATURE_NAMES), len(FEATURE_NAMES) + len(self.extra_features))
+        if extra and self.config.feature_set not in FEATURE_SETS:
+            raise ValueError("EXTRA_FEATURES_NEED_A_PRICE_FEATURE_SET")
+        return [*self.config.columns(), *extra]
 
     def fit(self, samples: dict[int, tuple[Sequence[Sequence[float]], Sequence[float]]]) -> None:
         np, lgb = require_lightgbm()
-        cols = self.config.columns()
+        cols = self._columns()
         cat = [ALL_FEATURE_SETS[self.config.feature_set].index(c) for c in CATEGORICAL]
-        names = [ALL_FEATURE_NAMES[i] for i in cols]
+        names = [ALL_FEATURE_NAMES[i] for i in self.config.columns()] + list(self.extra_features)
         models: dict[int, dict[str, Any]] = {}
         counts: dict[int, int] = {}
         for h, (rows, labels) in sorted(samples.items()):
@@ -306,7 +314,7 @@ class BoostingLogRatio:
         if not rows:
             return []
         np, _ = require_lightgbm()
-        x = np.asarray(rows, dtype=float)[:, self.config.columns()]
+        x = np.asarray(rows, dtype=float)[:, self._columns()]
         return [float(v) for v in group[kind].predict(x)]
 
     def importance(self) -> dict[str, dict[str, float]]:
