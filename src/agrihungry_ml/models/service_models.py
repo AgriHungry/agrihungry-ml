@@ -47,7 +47,7 @@ class SeriesRef:
     grade_code: str  # catalog ``rank_code``
     unit: str
     source_region_code: str
-    item_key: str  # catalog ``key`` (internal; onion, apple)
+    item_key: str  # catalog ``key`` (internal, e.g. onion)
 
 
 @dataclass(frozen=True)
@@ -161,12 +161,24 @@ class LgbmPriceV1:
             ]
         ctx = bo.FeatureContext.build(series)
 
-        tasks = bt.make_tasks(series, HORIZONS, lag, date.min, cutoff, date.min)
-        if any(t.cutoff >= t.target or t.target > cutoff for t in tasks):
-            raise AssertionError("TRAINING_LABEL_NOT_AVAILABLE_AT_CUTOFF")
-        samples = [s for s in bc._features(ctx, tasks) if s is not None]
+        # One horizon at a time: the training rows of all horizons together are ~4x the memory
+        # (SCRUM-121, 166 series). Each horizon's rows and order are the same as in one pass.
         model = bo.BoostingLogRatio(cfg, intervals=True)
-        model.fit(bc._by_horizon(samples))
+        fitted: dict[int, dict[str, Any]] = {}
+        n_train: dict[int, int] = {}
+        first_target = last_target = None
+        for h in HORIZONS:
+            tasks = bt.make_tasks(series, (h,), lag, date.min, cutoff, date.min)
+            if any(t.cutoff >= t.target or t.target > cutoff for t in tasks):
+                raise AssertionError("TRAINING_LABEL_NOT_AVAILABLE_AT_CUTOFF")
+            for t in tasks:
+                first_target = min(first_target or t.target, t.target)
+                last_target = max(last_target or t.target, t.target)
+            model.fit(bc._by_horizon([s for s in bc._features(ctx, tasks) if s is not None]))
+            fitted.update(model.models or {})
+            n_train.update(model.n_train or {})
+            del tasks
+        model.models, model.n_train = fitted, n_train
 
         # Feature rows of every forecastable series, per horizon.
         skipped: dict[SeriesRef, str] = {}
@@ -217,7 +229,6 @@ class LgbmPriceV1:
                 per_h[h] = Forecast(p, lo, hi)
             forecasts[ref] = per_h
 
-        dates = sorted(t.target for t in tasks)
         info = {
             "name": "lgbm_log_ratio_price_only",
             "description": "LightGBM BoostingLogRatio (SCRUM-115), price features only, "
@@ -229,8 +240,8 @@ class LgbmPriceV1:
                 str(h): n for h, n in sorted((model.n_train or {}).items())
             },
             "train_label_window": {
-                "first_target_date": dates[0].isoformat() if dates else None,
-                "last_target_date": dates[-1].isoformat() if dates else None,
+                "first_target_date": first_target.isoformat() if first_target else None,
+                "last_target_date": last_target.isoformat() if last_target else None,
             },
             "interval_points_widened_to_contain_point": widened,
             "libraries": {"lightgbm": lgb.__version__, "numpy": np.__version__},

@@ -91,6 +91,11 @@ def add_parsers(subparsers: Any) -> None:
     )
     collect.add_argument("--regions", type=_csv_list, help="Subset of catalog region codes.")
     collect.add_argument("--items", type=_csv_list, help="Subset of catalog item keys.")
+    collect.add_argument(
+        "--service",
+        action="store_true",
+        help="Plan only the catalog's service combinations (--items must be service items).",
+    )
     collect.add_argument("--list-queries", action="store_true", help="Print every query.")
     collect.add_argument("--send", action="store_true", help="Send requests (default: plan).")
     collect.add_argument(
@@ -223,7 +228,13 @@ def run_collect(args: argparse.Namespace) -> int:
     clock = kc.SystemClock()
     try:
         spec = kc.make_spec(
-            args.catalog, args.start, args.end, args.regions, args.items, today=clock.now().date()
+            args.catalog,
+            args.start,
+            args.end,
+            args.regions,
+            args.items,
+            today=clock.now().date(),
+            service_only=args.service,
         )
         plan = spec.plan()
         preview = kc.open_run(

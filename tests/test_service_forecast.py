@@ -22,7 +22,9 @@ from agrihungry_ml.cli import main
 from agrihungry_ml.models import service_forecast as sf
 from agrihungry_ml.models import service_models as sm
 
-CATALOG = Path(__file__).resolve().parents[1] / "config" / "kamis_service_catalog.json"
+# The 2-item service (SCRUM-116) as a fixed fixture: the 28-series behaviour must not regress.
+CATALOG = Path(__file__).resolve().parent / "fixtures" / "kamis_service_catalog_two_items.json"
+SERVICE = Path(__file__).resolve().parents[1] / "config" / "kamis_service_catalog.json"
 BASE = date(2026, 11, 30)
 CUTOFF = BASE - timedelta(days=1)
 GENERATED = "2026-12-09T10:00:00"
@@ -560,3 +562,88 @@ def test_history_does_not_depend_on_row_order(tmp_path: Path) -> None:
     a = sf.read_history(write_csv(tmp_path / "a.csv", rows), _catalog(), cutoff=CUTOFF)
     b = sf.read_history(write_csv(tmp_path / "b.csv", shuffled), _catalog(), cutoff=CUTOFF)
     assert a.history == b.history and a.used_rows_sha256 == b.used_rows_sha256
+
+
+# --- the real service catalog (SCRUM-121): 12 items, 166 combinations -------------------------
+
+NEW_PRODUCTS = {"418", "232", "258", "225", "151", "246", "213", "242", "214", "316"}
+
+
+def wide_rows(days: int, *, extra: list[tuple[str, str]] | None = None) -> list[list[str]]:
+    """Daily rows ending at the cutoff for every service combination (+ ``extra`` pairs)."""
+    catalog = sf.load_catalog(SERVICE)
+    pairs = [(r.source_region_code, r.product_code) for r in catalog.refs] + (extra or [])
+    rng = random.Random(121)  # noqa: S311 - deterministic test data
+    return [
+        [region, product, (CUTOFF - timedelta(days=t)).isoformat(), f"{rng.uniform(990, 1010):.2f}"]
+        for region, product in pairs
+        for t in range(days)
+    ]
+
+
+def wide_args(path: Path, out: Path, model: Any) -> dict[str, Any]:
+    return {**run_args(path, out, model), "catalog_path": SERVICE}
+
+
+def test_service_catalog_series_are_the_service_combinations() -> None:
+    catalog = sf.load_catalog(SERVICE)
+    assert set(catalog.products) == set(PRODUCTS) | NEW_PRODUCTS
+    assert len(catalog.refs) == len(set(catalog.refs)) == 166
+    assert catalog.excluded == {("3112", "418"), ("3211", "213")}
+    pairs = {(r.source_region_code, r.product_code) for r in catalog.refs}
+    assert not pairs & catalog.excluded and len(pairs) == 166
+    for product in ("245", "411"):  # kept items stay in all 14 regions, identity unchanged
+        assert sum(r.product_code == product for r in catalog.refs) == 14
+        assert catalog.products[product] == _catalog().products[product]
+
+
+def test_min_series_rule_keeps_24_of_28() -> None:
+    assert sf.min_series_with_forecast(28) == 24
+    assert sf.min_series_with_forecast(166) == 143  # ceil(166 * 24 / 28)
+    for n in range(1, 400):
+        need = sf.min_series_with_forecast(n)
+        assert need * 28 >= n * 24 > (need - 1) * 28
+
+
+def test_proportional_threshold_on_the_service_catalog(tmp_path: Path) -> None:
+    path = write_csv(tmp_path / "h.csv", wide_rows(3))
+    ok = sf.run(**wide_args(path, tmp_path / "ok", FakeModel(_drop_series_n(23))))
+    assert ok.artifact["summary"]["series"] == 166
+    assert ok.artifact["summary"]["series_with_predictions"] == 143
+    with pytest.raises(sf.ExportCheckError, match="^TOO_FEW_SERIES_WITH_FORECAST$"):
+        sf.run(**wide_args(path, tmp_path / "no", FakeModel(_drop_series_n(24))))
+    assert not (tmp_path / "no").exists()
+
+
+def test_rows_of_an_excluded_region_are_validated_but_not_used(tmp_path: Path) -> None:
+    rows = wide_rows(2, extra=[("3112", "418"), ("3211", "213")])
+    inp = sf.read_history(
+        write_csv(tmp_path / "h.csv", rows), sf.load_catalog(SERVICE), cutoff=CUTOFF
+    )
+    assert inp.rows_total == len(rows) == 168 * 2
+    assert inp.rows_used == 166 * 2 and inp.rows_ignored_after_cutoff == 0
+    assert len(inp.history) == 166
+    bad = [*rows, ["3112", "418", CUTOFF.isoformat(), "1"]]  # duplicate of an excluded row
+    with pytest.raises(sf.ServiceInputError, match="DUPLICATE_ROW"):
+        sf.read_history(write_csv(tmp_path / "d.csv", bad), sf.load_catalog(SERVICE), cutoff=CUTOFF)
+
+
+def test_real_model_forecasts_every_service_combination(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write_csv(tmp_path / "h.csv", wide_rows(60))
+    argv = cli(path, tmp_path / "out", "--catalog", str(SERVICE))  # the later --catalog wins
+    assert main(argv) == 0
+    summary = json.loads(capsys.readouterr().out)
+    assert (summary["series_total"], summary["series_with_predictions"]) == (166, 166)
+    assert summary["prediction_points"] == 166 * 4
+    body, _ = load(tmp_path / "out")
+    assert {s["product_code"] for s in body["series"]} == set(PRODUCTS) | NEW_PRODUCTS
+
+
+def test_catalog_without_service_items_is_an_input_error(tmp_path: Path) -> None:
+    sample = SERVICE.parent / "kamis_sample_catalog.json"
+    with pytest.raises(sf.ServiceInputError, match="CATALOG_INVALID"):
+        sf.load_catalog(sample)
+    with pytest.raises(sf.ServiceInputError, match="CATALOG_UNREADABLE"):
+        sf.load_catalog(tmp_path / "missing.json")

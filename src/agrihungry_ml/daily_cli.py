@@ -32,8 +32,6 @@ EXIT_NOTHING_TO_LOAD = 10  # nothing to load: no valid MARKET observation, or no
 
 KST = timezone(timedelta(hours=9), "KST")
 DEFAULT_CATALOG = Path("config/kamis_service_catalog.json")
-DEFAULT_ITEMS = ("onion", "apple")
-DEFAULT_MAX_REQUESTS = 90  # 28 queries (14 regions x 2 items) x up to 3 attempts = 84
 
 
 def add_parser(subparsers: Any) -> None:
@@ -69,14 +67,18 @@ def add_parser(subparsers: Any) -> None:
     daily.add_argument(
         "--items",
         type=_csv_list,
-        default=list(DEFAULT_ITEMS),
-        help=f"Catalog item keys (default: {','.join(DEFAULT_ITEMS)}).",
+        help=(
+            "Catalog item keys, each collected in every catalog region (default: the catalog's "
+            "service combinations, i.e. service items without their excluded regions)."
+        ),
     )
     daily.add_argument(
         "--max-requests",
         type=int,
-        default=DEFAULT_MAX_REQUESTS,
-        help=f"Request budget of this run, retries count (default: {DEFAULT_MAX_REQUESTS}).",
+        help=(
+            "Request budget of this run, retries count (default: planned queries x 3 attempts, "
+            "at most 1000). Requests are serial, at least 2 s apart."
+        ),
     )
     daily.add_argument(
         "--catalog",
@@ -165,9 +167,20 @@ def _run_daily(args: argparse.Namespace, clock: Any, fetch: Any, base: dict[str,
         return _emit(EXIT_USAGE, "USAGE_ERROR", base, reason="RUN_ALREADY_EXISTS")
 
     try:
-        settings = kc.CollectSettings(max_requests=args.max_requests)
-        spec = kc.make_spec(args.catalog, start, end, None, args.items, today=today)
+        spec = kc.make_spec(
+            args.catalog,
+            start,
+            end,
+            None,
+            args.items,
+            today=today,
+            service_only=args.items is None,
+        )
         plan = spec.plan()
+        budget = args.max_requests
+        if budget is None:
+            budget = min(len(plan) * kc.DEFAULT_MAX_ATTEMPTS, kc.MAX_REQUESTS_CAP)
+        settings = kc.CollectSettings(max_requests=budget)
     except kp.ProbeError as exc:
         print(f"error: {exc.code}", file=sys.stderr)
         return _emit(EXIT_USAGE, "USAGE_ERROR", base, reason=exc.code)

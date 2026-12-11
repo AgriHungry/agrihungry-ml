@@ -1,0 +1,1086 @@
+{
+  "catalog_schema": 1,
+  "catalog_id": "scrum121-item-candidates-v1",
+  "status": "RESEARCH_ITEM_CANDIDATES",
+  "status_note": "SCRUM-121 survey candidates (14 service regions). Codes and units are read from the official code table; NOT the service catalog. Used by tools/scrum121_item_survey.py.",
+  "source": {
+    "name": "KAMIS",
+    "action": "periodRetailProductList",
+    "price_type": "RETAIL",
+    "currency": "KRW",
+    "product_class": "01 소매",
+    "convert_kg_yn": "N"
+  },
+  "code_table": {
+    "title": "농축수산물 품목 및 등급 코드표",
+    "url": "https://www.kamis.or.kr/customer/board/board_file.do?brdctsfileno=15636&brdctsno=424245&brdno=4",
+    "linked_from": "https://www.kamis.or.kr/customer/reference/openapi_list.do?action=detail&boardno=17",
+    "sha256": "98d00a808a758b89b95588d98e76ecae996150a6ed90d921ffa6b87c174e3b46",
+    "bytes": 114357,
+    "sheets_used": [
+      "코드통합(부류+품목+품종코드)",
+      "산물코드",
+      "등급코드",
+      "지역 및 시장 코드"
+    ],
+    "verified_on": "2026-12-11",
+    "verification_note": "Candidate item/kind/rank/unit codes read on 2026-12-11 from a copy whose SHA-256 matches the value above. The file is not committed."
+  },
+  "regions": [
+    {
+      "country_code": "3211",
+      "name": "춘천",
+      "markets": [
+        {
+          "market_code": "0320401",
+          "name": "E-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0320001",
+          "name": "중앙",
+          "market_type": "01 도매/전통시장"
+        },
+        {
+          "market_code": "0321100",
+          "name": "춘천",
+          "market_type": "01 도매/전통시장"
+        }
+      ]
+    },
+    {
+      "country_code": "3214",
+      "name": "강릉",
+      "markets": [
+        {
+          "market_code": "0321411",
+          "name": "A-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0321400",
+          "name": "강릉",
+          "market_type": "01 도매/전통시장"
+        },
+        {
+          "market_code": "0321401",
+          "name": "중앙",
+          "market_type": "01 도매/전통시장"
+        }
+      ],
+      "note": "The official sheet lists the A-유통 0321411 retail row twice with identical values; it is recorded once here."
+    },
+    {
+      "country_code": "3311",
+      "name": "청주",
+      "markets": [
+        {
+          "market_code": "0330401",
+          "name": "B-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0330001",
+          "name": "육거리",
+          "market_type": "01 도매/전통시장"
+        },
+        {
+          "market_code": "0331100",
+          "name": "청주",
+          "market_type": "01 도매/전통시장"
+        }
+      ]
+    },
+    {
+      "country_code": "3511",
+      "name": "전주",
+      "markets": [
+        {
+          "market_code": "0350401",
+          "name": "C-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0350001",
+          "name": "남부",
+          "market_type": "01 도매/전통시장"
+        },
+        {
+          "market_code": "0351100",
+          "name": "전주",
+          "market_type": "01 도매/전통시장"
+        }
+      ]
+    },
+    {
+      "country_code": "3711",
+      "name": "포항",
+      "markets": [
+        {
+          "market_code": "0370401",
+          "name": "E-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0370001",
+          "name": "죽도",
+          "market_type": "01 도매/전통시장"
+        }
+      ]
+    },
+    {
+      "country_code": "3111",
+      "name": "수원",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3112",
+      "name": "성남",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3138",
+      "name": "고양",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3145",
+      "name": "용인",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3411",
+      "name": "천안",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3613",
+      "name": "순천",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3714",
+      "name": "안동",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3814",
+      "name": "창원",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    },
+    {
+      "country_code": "3911",
+      "name": "제주",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    }
+  ],
+  "items": [
+    {
+      "key": "onion",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "245",
+      "item_name": "양파",
+      "kind_code": "00",
+      "kind_name": "양파",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "361",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "apple",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "411",
+      "item_name": "사과",
+      "kind_code": "05",
+      "kind_name": "후지",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "개",
+        "size": "10"
+      },
+      "product_no": "398",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "greenonion",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "246",
+      "item_name": "파",
+      "kind_code": "00",
+      "kind_name": "대파",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "365",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "garlic",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "258",
+      "item_name": "깐마늘(국산)",
+      "kind_code": "01",
+      "kind_name": "깐마늘(국산)",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "357",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "potato",
+      "category_code": "100",
+      "category_name": "식량작물",
+      "item_code": "152",
+      "item_name": "감자",
+      "kind_code": "00",
+      "kind_name": "감자",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "283",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "potato_sumi",
+      "category_code": "100",
+      "category_name": "식량작물",
+      "item_code": "152",
+      "item_name": "감자",
+      "kind_code": "01",
+      "kind_name": "수미(노지)",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "285",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "sweetpotato",
+      "category_code": "100",
+      "category_name": "식량작물",
+      "item_code": "151",
+      "item_name": "고구마",
+      "kind_code": "00",
+      "kind_name": "밤",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "281",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "cucumber",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "223",
+      "item_name": "오이",
+      "kind_code": "02",
+      "kind_name": "다다기계통",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "개",
+        "size": "10"
+      },
+      "product_no": "313",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "cucumber_gasi",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "223",
+      "item_name": "오이",
+      "kind_code": "01",
+      "kind_name": "가시계통",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "개",
+        "size": "10"
+      },
+      "product_no": "311",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "zucchini",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "224",
+      "item_name": "호박",
+      "kind_code": "01",
+      "kind_name": "애호박",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1개",
+      "retail_unit": {
+        "name": "개",
+        "size": "1"
+      },
+      "product_no": "317",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "tomato",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "225",
+      "item_name": "토마토",
+      "kind_code": "00",
+      "kind_name": "토마토",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "321",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "cherrytomato",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "422",
+      "item_name": "방울토마토",
+      "kind_code": "01",
+      "kind_name": "방울토마토",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "437",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "greenpepper",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "242",
+      "item_name": "풋고추",
+      "kind_code": "00",
+      "kind_name": "풋고추(녹광 등)",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "349",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "cheongyang",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "242",
+      "item_name": "풋고추",
+      "kind_code": "03",
+      "kind_name": "청양고추",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "353",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "carrot",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "232",
+      "item_name": "당근",
+      "kind_code": "00",
+      "kind_name": "당근",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "333",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "carrot_unwashed",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "232",
+      "item_name": "당근",
+      "kind_code": "01",
+      "kind_name": "무세척",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": "335",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "headcabbage",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "212",
+      "item_name": "양배추",
+      "kind_code": "00",
+      "kind_name": "양배추",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1포기",
+      "retail_unit": {
+        "name": "포기",
+        "size": "1"
+      },
+      "product_no": "297",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "spinach",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "213",
+      "item_name": "시금치",
+      "kind_code": "00",
+      "kind_name": "시금치",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "299",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "lettuce",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "214",
+      "item_name": "상추",
+      "kind_code": "01",
+      "kind_name": "적",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "301",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "lettuce_green",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "214",
+      "item_name": "상추",
+      "kind_code": "02",
+      "kind_name": "청",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "303",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "perilla",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "253",
+      "item_name": "깻잎",
+      "kind_code": "00",
+      "kind_name": "깻잎",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "375",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "paprika",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "256",
+      "item_name": "파프리카",
+      "kind_code": "00",
+      "kind_name": "파프리카",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "200g",
+      "retail_unit": {
+        "name": "g",
+        "size": "200"
+      },
+      "product_no": "381",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "kingoyster",
+      "category_code": "300",
+      "category_name": "특용작물",
+      "item_code": "317",
+      "item_name": "새송이버섯",
+      "kind_code": "00",
+      "kind_name": "새송이버섯",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "395",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "enoki",
+      "category_code": "300",
+      "category_name": "특용작물",
+      "item_code": "316",
+      "item_name": "팽이버섯",
+      "kind_code": "00",
+      "kind_name": "팽이버섯",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "150g",
+      "retail_unit": {
+        "name": "g",
+        "size": "150"
+      },
+      "product_no": "393",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "oyster",
+      "category_code": "300",
+      "category_name": "특용작물",
+      "item_code": "315",
+      "item_name": "느타리버섯",
+      "kind_code": "00",
+      "kind_name": "느타리버섯",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "391",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "rice",
+      "category_code": "100",
+      "category_name": "식량작물",
+      "item_code": "111",
+      "item_name": "쌀",
+      "kind_code": "01",
+      "kind_name": "20kg",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "20kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "20"
+      },
+      "product_no": "272",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "rice10kg",
+      "category_code": "100",
+      "category_name": "식량작물",
+      "item_code": "111",
+      "item_name": "쌀",
+      "kind_code": "10",
+      "kind_name": "10kg",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04"
+      ],
+      "unit": "10kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "10"
+      },
+      "product_no": "1537",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "cabbage",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "211",
+      "item_name": "배추",
+      "kind_code": "03",
+      "kind_name": "가을",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1포기",
+      "retail_unit": {
+        "name": "포기",
+        "size": "1"
+      },
+      "product_no": "293",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "cabbage_winter",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "211",
+      "item_name": "배추",
+      "kind_code": "06",
+      "kind_name": "월동",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1포기",
+      "retail_unit": {
+        "name": "포기",
+        "size": "1"
+      },
+      "product_no": "295",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "radish",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "231",
+      "item_name": "무",
+      "kind_code": "03",
+      "kind_name": "가을",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1개",
+      "retail_unit": {
+        "name": "개",
+        "size": "1"
+      },
+      "product_no": "329",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "radish_winter",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "231",
+      "item_name": "무",
+      "kind_code": "06",
+      "kind_name": "월동",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1개",
+      "retail_unit": {
+        "name": "개",
+        "size": "1"
+      },
+      "product_no": "331",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "pear",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "412",
+      "item_name": "배",
+      "kind_code": "01",
+      "kind_name": "신고",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "개",
+        "size": "10"
+      },
+      "product_no": "404",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "mandarin",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "415",
+      "item_name": "감귤",
+      "kind_code": "00",
+      "kind_name": "감귤",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "개",
+        "size": "10"
+      },
+      "product_no": "425",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "mandarin_open",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "415",
+      "item_name": "감귤",
+      "kind_code": "01",
+      "kind_name": "노지",
+      "rank_code": "13",
+      "retail_ranks_in_table": [
+        "13",
+        "14"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "개",
+        "size": "10"
+      },
+      "product_no": null,
+      "code_table_sheets": [
+        "코드통합"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "banana",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "418",
+      "item_name": "바나나",
+      "kind_code": "02",
+      "kind_name": "수입",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "100g",
+      "retail_unit": {
+        "name": "g",
+        "size": "100"
+      },
+      "product_no": "429",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    },
+    {
+      "key": "pineapple",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "420",
+      "item_name": "파인애플",
+      "kind_code": "02",
+      "kind_name": "수입",
+      "rank_code": "04",
+      "retail_ranks_in_table": [
+        "04",
+        "05"
+      ],
+      "unit": "1개",
+      "retail_unit": {
+        "name": "개",
+        "size": "1"
+      },
+      "product_no": "675",
+      "code_table_sheets": [
+        "코드통합",
+        "산물코드"
+      ],
+      "verification": "OFFICIAL_CODE_TABLE"
+    }
+  ]
+}

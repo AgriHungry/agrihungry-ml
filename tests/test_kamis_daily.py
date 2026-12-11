@@ -74,8 +74,10 @@ def _run(
     tmp_path: Path, clock: FakeClock, fetch: Fetcher, *extra: str
 ) -> tuple[int, dict[str, Any], str]:
     args = cli._build_parser().parse_args(
-        ["kamis-daily", "--out-root", str(tmp_path / "out"), "--catalog", str(CATALOG), *extra]
-    )
+        # The sample catalog defines no service items, so the items are named here.
+        ["kamis-daily", "--out-root", str(tmp_path / "out"), "--catalog", str(CATALOG),
+         "--items", "onion,apple", *extra]
+    )  # fmt: skip
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         rc = daily_cli.run_daily(args, clock=clock, fetch=fetch)

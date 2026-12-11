@@ -34,7 +34,7 @@ def add_parser(subparsers: Any) -> None:
         description=(
             "Train the chosen model on --history-csv (columns source_region_code, product_code, "
             "price_date, price) with information up to --base-date minus --lag, forecast every "
-            "catalog region x onion/apple for +1/+7/+14/+28 days, run the pre-export checks and "
+            "catalog service combination for +1/+7/+14/+28 days, run the pre-export checks and "
             "write forecast_artifact.json and forecast-batch.json into --out-dir. No network, "
             "credentials or database. stdout is one JSON line without price values. Exit status: "
             "0 written (or identical files already there), 2 usage error, 3 input/conflict/"

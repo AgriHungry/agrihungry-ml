@@ -61,7 +61,9 @@ SOURCE_FIELDS = ("itemname", "kindname", "countyname", "marketname", "yyyy", "re
 _PRICE_RE = re.compile(r"^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$")
 _YYYY_RE = re.compile(r"^\d{4}$")
 _REGDAY_RE = re.compile(r"^\d{2}/\d{2}$")
-_KINDNAME_RE = re.compile(r"^(?P<kind>[^()]+)\((?P<unit>[^()]+)\)$")
+# "<kind>(<unit>)": the unit is the LAST bracket; the kind itself may contain brackets
+# ("깐마늘(국산)(1kg)", "무세척(국산)(1kg)") and must still equal the catalog kind name exactly.
+_KINDNAME_RE = re.compile(r"^(?P<kind>.+)\((?P<unit>[^()]+)\)$")
 
 
 # --------------------------------------------------------------------------- row parsing

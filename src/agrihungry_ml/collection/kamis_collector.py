@@ -232,10 +232,16 @@ class RunSpec:
     end: date
     regions: tuple[str, ...] | None
     items: tuple[str, ...] | None
+    service_only: bool = False  # only the catalog's service combinations
 
     def plan(self) -> list[PlannedQuery]:
         return build_plan(
-            self.catalog, self.start, self.end, regions=self.regions, items=self.items
+            self.catalog,
+            self.start,
+            self.end,
+            regions=self.regions,
+            items=self.items,
+            service_only=self.service_only,
         )
 
     def identity(self, plan: list[PlannedQuery]) -> dict[str, Any]:
@@ -253,6 +259,8 @@ class RunSpec:
             "filters": {
                 "regions": list(self.regions) if self.regions is not None else None,
                 "items": list(self.items) if self.items is not None else None,
+                # Added only when set, so run identities created before it stay unchanged.
+                **({"service_only": True} if self.service_only else {}),
             },
             "catalog": {"catalog_id": self.catalog.catalog_id, "sha256": self.catalog.sha256},
             "plan": {"fingerprint": plan_fingerprint(plan), "query_count": len(plan)},
@@ -267,6 +275,7 @@ def make_spec(
     items: Iterable[str] | None = None,
     *,
     today: date | None = None,
+    service_only: bool = False,
 ) -> RunSpec:
     try:
         raw_bytes = catalog_path.read_bytes()
@@ -290,6 +299,7 @@ def make_spec(
         end=end,
         regions=tuple(regions) if regions is not None else None,
         items=tuple(items) if items is not None else None,
+        service_only=service_only,
     )
     spec.plan()  # validates filters / duplicate query specs early
     return spec
@@ -461,7 +471,12 @@ def spec_from_run_dir(run_dir: Path) -> RunSpec:
     except (KeyError, TypeError, ValueError):
         raise CollectError("RUN_MANIFEST_CORRUPT") from None
     return make_spec(
-        run_dir / "catalog.json", start, end, filters.get("regions"), filters.get("items")
+        run_dir / "catalog.json",
+        start,
+        end,
+        filters.get("regions"),
+        filters.get("items"),
+        service_only=bool(filters.get("service_only", False)),
     )
 
 

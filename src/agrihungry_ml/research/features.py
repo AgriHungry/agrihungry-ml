@@ -210,15 +210,17 @@ def _near(d: date, table: list[date], clip: int = 60) -> float:
 
 def calendar_values(target: date, item: str) -> dict[str, float]:
     ang = 2 * math.pi * target.timetuple().tm_yday / 365.25
-    mo, dd = HARVEST_START[item]
-    hs = date(target.year, mo, dd)
-    if hs > target:
-        hs = date(target.year - 1, mo, dd)
-    since = (target - hs).days
-    if item == "onion":
-        stage = 0 if since < 68 else (1 if (target.month < 4 or target.month >= 8) else 2)
-    else:
-        stage = 0 if since < 91 else (1 if since < 273 else 2)
+    since = stage = math.nan  # no assumed crop calendar for other items (SCRUM-121)
+    if item in HARVEST_START:
+        mo, dd = HARVEST_START[item]
+        hs = date(target.year, mo, dd)
+        if hs > target:
+            hs = date(target.year - 1, mo, dd)
+        since = (target - hs).days
+        if item == "onion":
+            stage = 0 if since < 68 else (1 if (target.month < 4 or target.month >= 8) else 2)
+        else:
+            stage = 0 if since < 91 else (1 if since < 273 else 2)
     md = (target.month, target.day)
     return {
         "target_doy_sin": math.sin(ang),

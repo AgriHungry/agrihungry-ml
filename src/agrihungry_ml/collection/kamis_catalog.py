@@ -79,6 +79,10 @@ class CatalogItem:
     kind_name: str
     rank_code: str
     unit: str
+    # Service target (``items[].service`` in the catalog): the single definition of which item x
+    # region combinations ``kamis-daily`` collects by default and ``service-forecast`` forecasts.
+    service: bool = False
+    excluded_regions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -100,6 +104,18 @@ class Catalog:
                 return i
         raise CatalogError("UNKNOWN_ITEM")
 
+    def service_items(self) -> tuple[CatalogItem, ...]:
+        return tuple(i for i in self.items if i.service)
+
+    def service_combinations(self) -> list[tuple[CatalogItem, Region]]:
+        """Service item x region pairs (catalog order) without each item's excluded regions."""
+        return [
+            (i, r)
+            for i in self.service_items()
+            for r in self.regions
+            if r.country_code not in i.excluded_regions
+        ]
+
 
 def canonical_sha256(obj: Any) -> str:
     text = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -116,6 +132,21 @@ def _text(value: Any, error: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise CatalogError(error)
     return value
+
+
+def _service(raw: Any, region_codes: set[str]) -> tuple[bool, tuple[str, ...]]:
+    """``items[].service``: absent = not a service item; else its excluded regions."""
+    if raw is None:
+        return False, ()
+    excluded = raw.get("excluded_regions") if isinstance(raw, dict) else None
+    if (
+        not isinstance(excluded, list)
+        or not all(isinstance(c, str) and c in region_codes for c in excluded)
+        or len(set(excluded)) != len(excluded)
+        or len(excluded) >= len(region_codes)
+    ):
+        raise CatalogError("CATALOG_SERVICE_INVALID")
+    return True, tuple(sorted(excluded))
 
 
 def parse_catalog(raw: Any) -> Catalog:
@@ -173,7 +204,10 @@ def parse_catalog(raw: Any) -> Catalog:
         if i.get("verification") not in (VERIFIED, VERIFIED_LIVE_NAMES):
             # Only codes read from the official table may be planned; never guess codes.
             raise CatalogError("CATALOG_ITEM_NOT_VERIFIED")
+        service, excluded = _service(i.get("service"), {r.country_code for r in regions})
         item = CatalogItem(
+            service=service,
+            excluded_regions=excluded,
             key=_code(i.get("key"), "CATALOG_ITEM_KEY_INVALID", _KEY_RE),
             category_code=_code(i.get("category_code"), "CATALOG_CATEGORY_CODE_INVALID"),
             item_code=_code(i.get("item_code"), "CATALOG_ITEM_CODE_INVALID"),
@@ -194,6 +228,10 @@ def parse_catalog(raw: Any) -> Catalog:
     combos = {(i.category_code, i.item_code, i.kind_code, i.rank_code) for i in items}
     if len(combos) != len(items):
         raise CatalogError("CATALOG_DUPLICATE_ITEM_SPEC")
+    served = [i.item_code for i in items if i.service]
+    if len(set(served)) != len(served):
+        # service-forecast identifies a service item by its product (item) code alone.
+        raise CatalogError("CATALOG_SERVICE_PRODUCT_CODE_NOT_UNIQUE")
 
     return Catalog(
         catalog_id=_text(raw.get("catalog_id"), "CATALOG_ID_INVALID"),
@@ -266,16 +304,26 @@ def build_plan(
     *,
     regions: Sequence[str] | None = None,
     items: Sequence[str] | None = None,
+    service_only: bool = False,
 ) -> list[PlannedQuery]:
-    """Deterministic plan: catalog item order x catalog region order x fragment order."""
+    """Deterministic plan: catalog item order x catalog region order x fragment order.
+
+    With ``service_only`` the plan covers the catalog's service combinations only: ``items``
+    (default: every service item) must be service items, and excluded regions are skipped.
+    """
     region_codes = _select(regions, [r.country_code for r in catalog.regions], "REGION")
-    item_keys = _select(items, [i.key for i in catalog.items], "ITEM")
+    known = catalog.service_items() if service_only else catalog.items
+    if not known:
+        raise CatalogError("CATALOG_NO_SERVICE_ITEMS")
+    item_keys = _select(items, [i.key for i in known], "ITEM")
     fragments = split_period(start, end)
     plan: list[PlannedQuery] = []
     seen: set[str] = set()
     for key in item_keys:
         it = catalog.item(key)
         for code in region_codes:
+            if service_only and code in it.excluded_regions:
+                continue
             for f_start, f_end in fragments:
                 q = RetailQuery(
                     country_code=code,
@@ -291,6 +339,8 @@ def build_plan(
                     raise CatalogError("DUPLICATE_QUERY_SPEC")
                 seen.add(qid)
                 plan.append(PlannedQuery(qid, key, q))
+    if not plan:
+        raise CatalogError("EMPTY_PLAN")
     return plan
 
 
