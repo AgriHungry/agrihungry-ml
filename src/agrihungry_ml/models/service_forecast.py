@@ -522,7 +522,18 @@ def run(
     catalog = load_catalog(catalog_path)
     inp = read_history(history_csv, catalog, cutoff=base_date - timedelta(days=lag))
     output = model.run(inp.history, base_date=base_date, lag=lag)
-    checked = check_export(output, inp.history, catalog, base_date=base_date, lag=lag)
+    try:
+        checked = check_export(output, inp.history, catalog, base_date=base_date, lag=lag)
+    except ExportCheckError as exc:
+        # A model with an extra input may offer its output without it (lgbm-spread-v1: price
+        # only). The same checks apply to it.
+        fallback = getattr(model, "fallback_output", None)
+        if fallback is None:
+            raise
+        output = fallback(inp.history, output, base_date=base_date, lag=lag, reason=str(exc))
+        if output is None:
+            raise
+        checked = check_export(output, inp.history, catalog, base_date=base_date, lag=lag)
     artifact = build_artifact(
         model=model,
         output=output,

@@ -90,6 +90,8 @@ def cli(csv_path: Path, out: Path, *extra: str) -> list[str]:
         GENERATED,
         "--catalog",
         str(CATALOG),
+        "--model",  # these tests are the lgbm-price-v1 contract; the default model is tested
+        "lgbm-price-v1",  # in test_spread_model.py
         *extra,
     ]
 
