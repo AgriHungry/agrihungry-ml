@@ -104,7 +104,7 @@ uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-2
 ```
 
 - 계획 규모(현재 카탈로그 5지역 × 4품목): 파일럿 30일 = **20건**, 4년(2022-11-30~2026-11-29) = 6구간 × 20 = **120건**.
-- `--catalog`(`kamis-collect` 기본 `config/kamis_sample_catalog.json`, `kamis-daily` 기본 `config/kamis_service_catalog.json` 14지역), `--regions 3211,3311`, `--items cabbage,apple`로 부분 실행.
+- `--catalog`(`kamis-collect` 기본 `config/kamis_sample_catalog.json`, `kamis-daily` 기본 `config/kamis_service_catalog.json`의 서비스 조합 — 12품목 × 14지역에서 제외 조합을 뺀 166개, `kamis-collect`는 `--service`로 같은 조합), `--regions 3211,3311`, `--items cabbage,apple`로 부분 실행.
   카탈로그·기간·필터가 바뀌면 같은 run 디렉터리 재개를 거부합니다(새 디렉터리 사용).
 - 산출물: `data/raw/kamis_runs/<run>/`(run.json·catalog.json·checkpoint.json·시도별 원본 raw/),
   `data/processed/kamis_runs/<run>/`(rows/observations/quarantine CSV, sample_metadata.json),
@@ -135,7 +135,7 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 uv run agrihungry-ml service-forecast --history-csv <가격 이력.csv> --base-date 2026-12-10 --out-dir <산출물 폴더>
 ```
 
-- 입력 CSV(`source_region_code,product_code,price_date,price`)와 기준일로 14지역 × 양파·사과 × +1·7·14·28일 예측과 10~90% 구간을
+- 입력 CSV(`source_region_code,product_code,price_date,price`)와 기준일로 서비스 조합(12품목, 166개) × +1·7·14·28일 예측과 10~90% 구간을
   만들어 `forecast_artifact.json`·`forecast-batch.json`을 씁니다. 모델은 `--model`(기본 `lgbm-price-v1`, 잠정)로 바꿔 끼울 수 있습니다.
   내보내기 전 검사에 하나라도 걸리면 파일 없이 종료 코드 4. 계약·검사·종료 코드: [docs/service-forecast-contract.md](docs/service-forecast-contract.md).
 

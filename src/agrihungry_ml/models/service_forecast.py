@@ -20,7 +20,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-import json
 import os
 import re
 from collections import Counter
@@ -31,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from agrihungry_ml import __version__
+from agrihungry_ml.collection import kamis_catalog as kcat
 from agrihungry_ml.models import be_handoff as bh
 from agrihungry_ml.models import forecast_batch as fb
 from agrihungry_ml.models.backtest import dump_json
@@ -48,12 +48,11 @@ ARTIFACT_ID = "agrihungry-service-forecast-v1"
 STATUS = "SERVICE_REFERENCE"
 BODY_FILE = "forecast_artifact.json"
 HEADER_FILE = "forecast-batch.json"
-SERVICE_ITEM_KEYS = ("onion", "apple")
 CSV_COLUMNS = ("source_region_code", "product_code", "price_date", "price")
 RATIO_MIN, RATIO_MAX = Decimal("0.5"), Decimal("2")  # point / last valid observation
-# Fewest series (of 28) that must have a complete forecast. Series without one must carry a
-# model reason (SKIP_REASONS); more than 28 - 24 = 4 such series fail the run.
-MIN_SERIES_WITH_FORECAST = 24
+# Share of the service series that must have a complete forecast: 24/28 (the strictness of the
+# 2-item service), rounded up. Series without one must carry a model reason (SKIP_REASONS).
+MIN_FORECAST_SHARE = (24, 28)
 PRICE_SCALE = Decimal("0.0001")  # BE DECIMAL(14,4)
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -82,42 +81,50 @@ class OutputConflictError(ValueError):
 # --- catalog -------------------------------------------------------------------------------
 
 
+def min_series_with_forecast(series_total: int) -> int:
+    """``ceil(series_total * 24 / 28)`` in integers."""
+    num, den = MIN_FORECAST_SHARE
+    return -(-series_total * num // den)
+
+
 @dataclass(frozen=True)
 class ServiceCatalog:
     regions: tuple[str, ...]
     products: dict[str, SeriesRef]  # product_code -> identity template (region filled later)
-    refs: tuple[SeriesRef, ...]  # every (region x service item) series, sorted
+    refs: tuple[SeriesRef, ...]  # every service combination, sorted
+    excluded: frozenset[tuple[str, str]]  # (region, product_code) of a service item, not served
 
 
 def load_catalog(path: Path) -> ServiceCatalog:
+    """Service items and combinations as the collection catalog defines them."""
     try:
-        data = json.loads(path.read_bytes().decode("utf-8"))
-        regions = tuple(str(r["country_code"]) for r in data["regions"])
-        items = [i for i in data["items"] if i["key"] in SERVICE_ITEM_KEYS]
-    except (OSError, ValueError, KeyError, TypeError):
-        raise ServiceInputError("CATALOG_UNREADABLE") from None
-    if len(items) != len(SERVICE_ITEM_KEYS) or len(set(regions)) != len(regions) or not regions:
-        raise ServiceInputError("CATALOG_INVALID")
-    products: dict[str, SeriesRef] = {}
-    for i in items:
-        ref = SeriesRef(
-            category_code=str(i["category_code"]),
-            product_code=str(i["item_code"]),
-            variety_code=str(i["kind_code"]),
-            grade_code=str(i["rank_code"]),
-            unit=str(i["unit"]),
+        catalog = kcat.load_catalog(path)
+    except kcat.CatalogError as exc:
+        unreadable = exc.code in ("CATALOG_NOT_FOUND", "CATALOG_UNREADABLE")
+        raise ServiceInputError("CATALOG_UNREADABLE" if unreadable else "CATALOG_INVALID") from None
+    products = {
+        i.item_code: SeriesRef(
+            category_code=i.category_code,
+            product_code=i.item_code,
+            variety_code=i.kind_code,
+            grade_code=i.rank_code,
+            unit=i.unit,
             source_region_code="",
-            item_key=str(i["key"]),
+            item_key=i.key,
         )
-        if ref.product_code in products:
-            raise ServiceInputError("CATALOG_PRODUCT_CODE_NOT_UNIQUE")
-        products[ref.product_code] = ref
+        for i in catalog.service_items()
+    }
+    if not products:
+        raise ServiceInputError("CATALOG_INVALID")
     refs = sorted(
-        SeriesRef(**{**t.__dict__, "source_region_code": r})
-        for t in products.values()
-        for r in regions
+        SeriesRef(**{**products[i.item_code].__dict__, "source_region_code": r.country_code})
+        for i, r in catalog.service_combinations()
     )
-    return ServiceCatalog(tuple(sorted(regions)), products, tuple(refs))
+    excluded = frozenset(
+        (region, i.item_code) for i in catalog.service_items() for region in i.excluded_regions
+    )
+    regions = tuple(sorted(r.country_code for r in catalog.regions))
+    return ServiceCatalog(regions, products, tuple(refs), excluded)
 
 
 # --- history CSV ---------------------------------------------------------------------------
@@ -136,12 +143,13 @@ class HistoryInput:
 
 
 def read_history(path: Path, catalog: ServiceCatalog, *, cutoff: date) -> HistoryInput:
-    """Parse the whole file strictly, then keep only rows dated ``<= cutoff``.
+    """Parse the whole file strictly, then keep only service rows dated ``<= cutoff``.
 
     Any malformed row (wrong header, empty value, unknown region or product code, bad date,
     non-numeric / non-finite / zero / negative price, duplicate (region, product, date)) rejects
     the file with a fixed code and the line number; no value is repaired or skipped. Rows dated
-    after the cutoff are valid rows that are not used.
+    after the cutoff, and rows of a region excluded for that item, are valid rows that are not
+    used (``rows_total - rows_used - rows_ignored_after_cutoff`` counts the latter).
     """
     try:
         raw = path.read_bytes()
@@ -177,6 +185,8 @@ def read_history(path: Path, catalog: ServiceCatalog, *, cutoff: date) -> Histor
                 raise ServiceInputError("DUPLICATE_ROW", number)
             seen.add((region, product, day))
             total += 1
+            if (region, product) in catalog.excluded:
+                continue
             if day > cutoff:
                 ignored += 1
                 continue
@@ -257,7 +267,7 @@ def check_export(
     in DECIMAL(14,4) after rounding; bounds both set or both null, and as declared by the
     model's ``interval``; ``lower <= point <= upper``; the point within 0.5-2x of the series'
     last valid observation, which is at most ``MAX_LAST_OBSERVATION_AGE_DAYS`` before the
-    cutoff; at least ``MIN_SERIES_WITH_FORECAST`` series with a forecast.
+    cutoff; at least ``min_series_with_forecast`` (24/28 of the series) with a forecast.
     """
     cutoff = base_date - timedelta(days=lag)
     expected = set(catalog.refs)
@@ -312,7 +322,7 @@ def check_export(
                 raise ExportCheckError("PREDICTION_RATIO_OUT_OF_RANGE")
             out[h] = (point, lower, upper)
         values[ref] = out
-    if len(values) < MIN_SERIES_WITH_FORECAST:
+    if len(values) < min_series_with_forecast(len(catalog.refs)):
         raise ExportCheckError("TOO_FEW_SERIES_WITH_FORECAST")
     return CheckedForecast(values, missing)
 

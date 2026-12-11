@@ -6,7 +6,7 @@
 
 ## 1. 한 줄 요약
 
-가격 이력 CSV와 기준일을 받아, 모델을 **학습한 뒤** 14지역 × 양파·사과 × +1·7·14·28일의 점 예측(과 모델이 내면 10~90% 구간)을 만들고, **내보내기 전 검사를 모두 통과하면** 파일 두 개(`forecast_artifact.json` 본문, `forecast-batch.json` v2 머리)를 씁니다. 하나라도 어기면 파일 없이 종료 코드 4. 학습된 모델 파일은 보관하지 않고 매 실행마다 처음부터 학습합니다.
+가격 이력 CSV와 기준일을 받아, 모델을 **학습한 뒤** 서비스 카탈로그의 **서비스 조합**(SCRUM-121: 12품목, 166조합) × +1·7·14·28일의 점 예측(과 모델이 내면 10~90% 구간)을 만들고, **내보내기 전 검사를 모두 통과하면** 파일 두 개(`forecast_artifact.json` 본문, `forecast-batch.json` v2 머리)를 씁니다. 하나라도 어기면 파일 없이 종료 코드 4. 학습된 모델 파일은 보관하지 않고 매 실행마다 처음부터 학습합니다.
 
 ## 2. 실행
 
@@ -26,7 +26,7 @@ docker run --rm --network none --memory 1g -v <호스트 폴더>:/data agrihungr
 | `--lag` | 1 | 가용 지연. **정보 기준일 = 기준일 − lag**, 이 날짜 이하의 가격만 씁니다(기존 규칙과 같음) |
 | `--generated-at` | 지금(KST) | `YYYY-MM-DDTHH:MM:SS`, offset 없음. 테스트·재현 때 고정 |
 | `--model` | `lgbm-price-v1` | 모델 구현. 이름이 곧 `model_version`이고 `batch_key`의 앞부분 |
-| `--catalog` | `config/kamis_service_catalog.json` | 지역·품목 코드 출처(작업 폴더 기준 상대 경로) |
+| `--catalog` | `config/kamis_service_catalog.json` | 지역·서비스 품목·서비스 조합의 출처(작업 폴더 기준 상대 경로). `items[].service`가 있는 품목이 서비스 품목이고 `service.excluded_regions`의 지역은 그 품목의 조합이 아닙니다 |
 
 **종료 코드**(`kamis-daily`처럼 stdout은 한 줄 JSON이고 가격 값은 찍지 않습니다. 진단은 stderr에 고정 코드로):
 
@@ -63,11 +63,13 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | 열 | 형식 | 대응 |
 | --- | --- | --- |
 | `source_region_code` | 문자열 | 카탈로그 `regions[].country_code`(14개: 3111 3112 3138 3145 3211 3214 3311 3411 3511 3613 3711 3714 3814 3911). 산출물의 `source_region_code`와 같은 값 |
-| `product_code` | 문자열 | 카탈로그 `items[].item_code`. **양파 `245`, 사과 `411`** 만 받습니다(배추 211·무 231은 서비스 품목이 아니므로 `UNKNOWN_PRODUCT_CODE`). 산출물의 `product_code`와 같은 값 |
+| `product_code` | 문자열 | 카탈로그의 **서비스 품목** `items[].item_code`: `245` 양파, `411` 사과, `418` 바나나, `232` 당근, `258` 깐마늘, `225` 토마토, `151` 고구마, `246` 대파, `213` 시금치, `242` 청양고추, `214` 상추, `316` 팽이버섯(배추 211·무 231 등 서비스 품목이 아닌 코드는 `UNKNOWN_PRODUCT_CODE`). 산출물의 `product_code`와 같은 값 |
 | `price_date` | `YYYY-MM-DD` | 하이픈 형식만(`20261101`은 거부) |
 | `price` | 양의 유한 십진수 | 0 초과 10^10 미만. 소수 허용 |
 
-**품목 식별을 BE가 되찾는 방법**: CSV의 `product_code`(= 카탈로그 `item_code`)가 서비스 품목 안에서 유일하므로, 나머지 식별 필드는 카탈로그에서 정해져 산출물에 그대로 실립니다: 양파 245 → `category_code=200, variety_code=00(카탈로그 kind_code), grade_code=04(rank_code), unit=1kg`, 사과 411 → `400, 05, 04, 10개`. CSV에는 이 값을 따로 싣지 않습니다(중복·불일치 여지를 없앰). BE가 이미 쓰는 `category_code, product_code, variety_code, grade_code, unit, source_region_code`와 이름·의미가 같습니다.
+**품목 식별을 BE가 되찾는 방법**: CSV의 `product_code`(= 카탈로그 `item_code`)가 서비스 품목 안에서 유일하므로(카탈로그 로드 때 검사), 나머지 식별 필드 `category_code, variety_code, grade_code, unit`은 카탈로그에서 정해져 산출물에 그대로 실립니다(12품목의 값은 [SCRUM-121 9장](scrum121-item-expansion.md#9-be에-넘길-품목-식별-값)). CSV에는 이 값을 따로 싣지 않습니다(중복·불일치 여지를 없앰). 따라서 CSV를 만드는 쪽은 **단위까지 같은 품목의 값**만 담아야 합니다. BE가 이미 쓰는 `category_code, product_code, variety_code, grade_code, unit, source_region_code`와 이름·의미가 같습니다.
+
+**서비스 조합이 아닌 행 [선택]**: 서비스 품목이지만 카탈로그에서 제외한 지역(`3112` 바나나, `3211` 시금치)의 행은 다른 행과 같은 형식·중복 검사를 받은 뒤 **읽고 버립니다**(학습·예측에 쓰지 않음, 산출물에 시리즈 없음). 개수는 `rows_total − rows_used − rows_ignored_after_cutoff`입니다. BE가 그 조합을 갖고 있어도 배치 전체가 실패하지 않게 하기 위해서입니다.
 
 **이상 입력 처리 [선택]: 정리하지 않고 거부합니다.** 파일 전체를 엄격히 읽어, 아래 중 하나라도 있으면 산출물 없이 종료 3과 고정 코드·줄 번호:
 
@@ -118,10 +120,10 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | `model` | 모델이 채우는 설명: 이름(`lgbm_log_ratio_price_only`), 고정 설정 `config`와 출처, 특징 이름 `features`, h별 학습 표본 수 `train_samples_by_horizon`, 학습 라벨 구간 `train_label_window`(타깃일 처음·끝), 구간 확장 점 수, 라이브러리 버전 |
 | `input` | `csv_sha256`, `used_rows_sha256`, `rows_total`, `rows_used`, `rows_ignored_after_cutoff`, `first_price_date`·`last_price_date`(사용한 행 기준) |
 | `code` | `package_version`, `git_commit`(환경변수 `AGRIHUNGRY_ML_COMMIT`, 이미지는 빌드 인자 `GIT_COMMIT`; 없으면 `null`) |
-| `summary` | `series`(28), `series_with_predictions`, `series_without_predictions`, `prediction_points`, `no_result_reasons`(사유별 개수) |
-| `series[]` | 28개 전부(예측이 없어도 항목은 있음). 아래 |
+| `summary` | `series`(서비스 조합 수, 현재 166), `series_with_predictions`, `series_without_predictions`, `prediction_points`, `no_result_reasons`(사유별 개수) |
+| `series[]` | 서비스 조합 전부(현재 166, 예측이 없어도 항목은 있음). 아래 |
 
-`series[]` 항목: 식별 `category_code, product_code, variety_code, grade_code, unit, source_region_code`(기존 본문과 같은 이름), 내부용 `item_key`(`onion`·`apple`), `last_valid_observed_date`, `age_days_at_cutoff`(정보 기준일 − 마지막 관측일), `observations_used`, `internal_no_result_reason`(예측이 있으면 `null`), `predictions[]`.
+`series[]` 항목: 식별 `category_code, product_code, variety_code, grade_code, unit, source_region_code`(기존 본문과 같은 이름), 내부용 `item_key`(카탈로그 `key`, 예: `onion`·`apple`·`garlic`), `last_valid_observed_date`, `age_days_at_cutoff`(정보 기준일 − 마지막 관측일), `observations_used`, `internal_no_result_reason`(예측이 있으면 `null`), `predictions[]`.
 
 `predictions[]` 항목: `target_date`(기준일 + h), `horizon_days`(1·7·14·28), `predicted_price`, `lower_bound`, `upper_bound`. **금액은 DECIMAL(14,4)에 맞춰 소수 4자리로 반올림(HALF_UP)한 JSON 숫자**(기존 본문처럼 숫자 그대로, 문자열 아님). 구간이 없는 모델은 `lower_bound`·`upper_bound`가 둘 다 `null`. 예측이 없는 시리즈는 `predictions: []`(BE는 이를 결과 행 없음으로 처리; 한 시리즈는 4개 h를 모두 내거나 하나도 안 냄).
 
@@ -135,7 +137,7 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 
 | 코드 | 규칙 |
 | --- | --- |
-| `UNKNOWN_SERIES_IN_OUTPUT`, `SERIES_BOTH_FORECAST_AND_SKIPPED` | 카탈로그의 28 시리즈 밖이거나, 예측과 건너뜀이 겹침 |
+| `UNKNOWN_SERIES_IN_OUTPUT`, `SERIES_BOTH_FORECAST_AND_SKIPPED` | 카탈로그의 서비스 조합 밖이거나, 예측과 건너뜀이 겹침 |
 | `HORIZON_SET_INVALID` | 예측이 있는 시리즈는 h 1·7·14·28을 모두 가져야 함 |
 | `MISSING_SERIES_WITHOUT_REASON` / `UNKNOWN_SKIP_REASON` | 예측 없는 시리즈에는 3.1의 알려진 사유가 있어야 함 |
 | `PREDICTION_NOT_FINITE` / `_NONPOSITIVE` / `_OUT_OF_RANGE` / `_ROUNDS_NONPOSITIVE` | 점 예측은 유한·양수(4자리 반올림 후에도 양수)이고 10^10 미만. 하한·상한은 `LOWER_BOUND_*`·`UPPER_BOUND_*` |
@@ -146,12 +148,16 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | `PREDICTION_RATIO_OUT_OF_RANGE` | 점 예측이 그 시리즈 **마지막 유효 관측의 0.5~2배**(경계 포함) 밖. 구간 경계에는 적용하지 않음 |
 | `FORECAST_WITHOUT_OBSERVATION`, `HISTORY_AFTER_CUTOFF` | 관측 없는 시리즈에 예측이 있음 / 정보 기준일 이후 이력이 모델에 들어감 |
 | `LAST_OBSERVATION_TOO_OLD` | 예측이 있는 시리즈의 마지막 유효 관측이 정보 기준일보다 **7일 넘게** 전 |
-| `TOO_FEW_SERIES_WITH_FORECAST` | 예측이 있는 시리즈가 **24개 미만**(28개 중) |
+| `TOO_FEW_SERIES_WITH_FORECAST` | 예측이 있는 시리즈가 **서비스 조합 수 × 24/28(올림) 미만**(현재 166개 중 143개 미만) |
 
 **[선택] 나이 기준 7일**: 기존 persistence 정책(`Persistence.max_age_days = 7`)과 SCRUM-115 기권 규칙(평균회귀와 동일)을 그대로 따랐습니다. 이 규칙을 넘는 시리즈는 모델이 사유 `LAST_OBSERVATION_OLDER_THAN_LIMIT`로 건너뛰고, 검사는 "건너뛰지 않았는데 오래된" 경우를 막는 이중 안전장치입니다.
-**[선택] 누락 문턱 24/28**: 기본은 `4 h × 28 시리즈` 전부가 있어야 하며, 시리즈 단위로 "예측을 만들 수 없음"(알려진 사유)인 경우에 한해 **최대 4시리즈(14%)** 까지 빠져도 내보냅니다. 상수 `service_forecast.MIN_SERIES_WITH_FORECAST = 24`. 근거는 경험 기반이 아니라 운영 관용치의 가정입니다: 사과의 후지 비수기(9월 전후)·일시적 결측으로 몇 지역이 빠질 수 있다는 SCRUM-115 관측([표본 설명](scrum115-boosting-candidate.md))에서 정했고, 더 많이 빠지면 입력 문제로 보고 실패시킵니다. 한 시리즈의 일부 h만 빠지는 것은 문턱과 무관하게 항상 실패입니다. 값은 운영해 보며 조정할 수 있습니다(**미확인**: 실제 운영에서 빠지는 시리즈 수).
+**[선택] 누락 문턱은 조합 수에 비례(24/28)**: 필요한 최소 시리즈 수 = `ceil(서비스 조합 수 × 24 / 28)`(`service_forecast.min_series_with_forecast`). 2품목 28조합이면 24, 현재 166조합이면 143(최대 23시리즈 누락 허용)입니다. 비율은 SCRUM-116의 24/28 그대로이며 낮추지 않았습니다. 시리즈 단위로 "예측을 만들 수 없음"(알려진 사유)인 경우만 빠질 수 있고, 한 시리즈의 일부 h만 빠지는 것은 문턱과 무관하게 항상 실패입니다.
+
+비율이 같아도 **성격은 달라집니다**: 28조합에서는 한 품목(14시리즈)이 통째로 빠지면 실패였지만 166조합에서는 한 품목 전체(최대 14)가 빠져도 통과합니다. 사과 후지는 여름에 조사가 끊기므로([SCRUM-121](scrum121-item-expansion.md)) 그 기간에는 사과 14시리즈가 `LAST_OBSERVATION_OLDER_THAN_LIMIT`로 빠진 채 산출물이 나갑니다(2품목 때는 같은 상황에서 배치 전체가 실패했을 것입니다). 대신 다른 사유로 9시리즈가 더 빠지면 전체가 실패합니다. 값은 운영해 보며 조정할 수 있습니다(**미확인**: 실제 운영에서 빠지는 시리즈 수).
 
 ## 8. 시험 구간 정확도 (SCRUM-115 인용, 이 작업에서 새로 평가하지 않음)
+
+아래 표는 **2품목(양파·사과)** 로만 학습·평가한 값입니다. SCRUM-121 뒤의 12품목 합동 학습과 새 10품목의 교차검증 점수는 [SCRUM-121 7장](scrum121-item-expansion.md)에 있습니다(시험·봉인 구간은 새로 열지 않음).
 
 14지역, lag 1, 시험 구간 2025-11-30~2026-11-29, `lgbm-price-v1`과 같은 설정(가격만, L1). 칸은 `MAE(원) / WAPE(%)`; 비 = persistence 대비 MAE 비(1 미만이 우세). 단위: 양파 1kg, 사과 10개. 출처 [S115 5.1·5.6](scrum115-boosting-candidate.md).
 
@@ -185,12 +191,13 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 - slim 이미지에는 OpenMP 런타임이 없어 `import lightgbm`이 `libgomp.so.1`을 찾지 못합니다(실제로 확인). `Dockerfile` 런타임 단계에 `apt-get install libgomp1`을 추가했습니다. 로드 실패는 종료 6.
 - [관측] 이미지(Docker 28.0.1, Windows 10 호스트): 크기 **203 MB → 503 MB**(`docker images` 표시값; site-packages에서 SciPy 약 140 MB, NumPy 약 66 MB, LightGBM 약 10 MB). 컨테이너 안에서 `service-forecast` 실행 성공: `--network none --memory 1g --cpus 2`, OOM 없음.
 - [관측] 14지역 로컬 표본(2022-11-30 이후 일별 대표가 23,097행, 28시리즈, 기준일 2026-11-30)으로 한 번씩: 시리즈 28/28, 예측 112건, 학습 표본 h별 21~23천 개, 검사 통과. 실행 시간 **약 15~17초**(Windows 호스트, 3회), **컨테이너 20초**(1GB·2 CPU 제한), 최대 메모리 **약 185 MiB(호스트)·190 MiB(컨테이너)** — 목표 1GB 이하 충족. 컨테이너 산출물과 호스트 산출물은 `code.git_commit`을 제외하고 같았습니다.
+- [관측] SCRUM-121(166시리즈, 일별 대표가 151,699행, Windows 호스트, 기준일 3개): 시간 **76~88초**, 최대 메모리 **약 322~362 MB**(학습 표본을 horizon마다 만들도록 바꾼 뒤. 바꾸기 전 792~900 MB, 산출물 SHA-256은 같음). 위 190 MiB·20초는 2품목 때의 값입니다. **166시리즈의 컨테이너 실행은 하지 않았습니다**([SCRUM-121 6.3](scrum121-item-expansion.md)).
 
 ## 11. BE 작업자용 요약
 
 1. 읽는 것: `forecast-batch.json`(머리, 키 10개)이 **있으면** 완성된 산출물. `forecast_file`·`forecast_sha256`으로 본문을 검증.
 2. `batch_key`·`model_version`은 1~64자 `[A-Za-z0-9][A-Za-z0-9._-]*`, `generated_at`은 KST offset 없음.
-3. 본문 `series[]`는 28개이며 `predictions`가 비어 있을 수 있습니다(사유 `internal_no_result_reason`). 한 시리즈는 4 h 전부 또는 0개.
+3. 본문 `series[]`는 서비스 조합 수(현재 166)만큼이며 개수를 고정값으로 가정하지 마세요. `predictions`가 비어 있을 수 있습니다(사유 `internal_no_result_reason`). 한 시리즈는 4 h 전부 또는 0개.
 4. `lower_bound`·`upper_bound`는 둘 다 숫자이거나 둘 다 `null`(구간 없는 모델). 숫자일 때 `lower ≤ predicted ≤ upper`가 보장됩니다.
 5. `status`가 `SERVICE_REFERENCE`인 값을 "정확도 보증이 아닌 참고용"으로 취급하세요. `model_version`이 바뀔 수 있습니다(최종 모델 미정).
 6. 종료 코드 4·3이면 산출물이 없습니다. 이전 날짜의 성공 배치를 쓸지는 BE·배치 정책에 속합니다(이 계약은 정하지 않음).
