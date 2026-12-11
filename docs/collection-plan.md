@@ -176,6 +176,8 @@ checkpoint·무결성
 - 날짜 = `yyyy`+`regday` 엄격 파싱, 요청 구간 밖·잘못된 날짜는 격리. 가격 = 쉼표 천 단위 숫자만 `Decimal`,
   `null`/빈값/`-`는 이유와 함께 null(0 아님), 그 외 형식은 격리. 단위는 시장 행 `kindname` 괄호에서 읽어 카탈로그와
   대조(불일치 격리), 집계 행은 요청 단위 상속(`INHERITED_FROM_REQUEST`)으로 표시. 시장 코드는 공식표 매핑만, 없으면 `UNKNOWN`.
+- 시장 행의 가격이 숫자이지만 0 이하이면 원천 값 이상으로 보고 `QUARANTINE_NONPOSITIVE_PRICE`(`price_status=NONPOSITIVE`,
+  `price_krw` 빈값)로 격리합니다. BE 적재기가 입력 전체를 거부하지 않도록 고정 표본 `market_rows.csv`에서도 뺍니다.
 - 원본 필드에 예상 밖 JSON 타입(숫자·bool·리스트·객체)이 와도 예외 없이 엄격 검사에서 실패시켜 격리합니다. 문자열이
   아닌 `kindname`은 단위 `UNPARSEABLE`·식별 `MISMATCH`이며 유효 관측으로 바꾸지 않습니다. `rows.csv`는 원본 값을
   보존(문자열은 그대로, 그 외는 compact JSON)합니다.

@@ -125,7 +125,7 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 ```
 
 - 완료된 run과 그 `rows/observations/quarantine.csv`·`sample_metadata.json`을 해시로 검증한 뒤 `market_rows.csv`(요청 구간 안
-  MARKET 행, null 가격 포함), `market_observations.csv`(유효 MARKET 관측), `manifest.json`을 씁니다. `평균`·`평년`·구간 밖 행은 제외.
+  MARKET 행, null 가격 포함), `market_observations.csv`(유효 MARKET 관측), `manifest.json`을 씁니다. `평균`·`평년`·구간 밖 행과 0 이하 가격 시장 행은 제외.
 - 네트워크·인증 정보·`.env*`를 사용하지 않습니다. 같은 입력·코드로 다시 실행하면 `UNCHANGED`(바이트 그대로), 입력·코드·표본
   파일이 다르면 덮어쓰지 않고 거부합니다(종료 3). `--processed-dir` 기본값은 `data/processed/kamis_runs/<run-id>`.
 

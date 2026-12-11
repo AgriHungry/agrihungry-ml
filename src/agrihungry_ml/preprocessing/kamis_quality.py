@@ -98,6 +98,16 @@ def parse_price(raw: Any) -> tuple[Decimal | None, str]:
         return None, "INVALID"
 
 
+def is_nonpositive_price(raw: Any) -> bool:
+    """A readable number that is zero or negative (``"-"`` alone is the missing marker)."""
+    if not isinstance(raw, str):
+        return False
+    digits = raw.removeprefix("-")
+    if not _PRICE_RE.fullmatch(digits):
+        return False
+    return digits != raw or Decimal(digits.replace(",", "")) == 0
+
+
 def parse_date(row: dict[str, Any], query: kp.RetailQuery) -> tuple[date | None, str]:
     """``yyyy`` + ``regday`` (``MM/DD``), strictly; must fall in the request fragment."""
     yyyy, regday = row.get("yyyy"), row.get("regday")
@@ -168,6 +178,9 @@ def build_row(
     rtype = classify_row(row)
     d, dstat = parse_date(row, pq.query)
     price, pstat = parse_price(row.get("price"))
+    # A source anomaly, not "no trade": never an observation, never merged with ``-``.
+    if rtype == MARKET and is_nonpositive_price(row.get("price")):
+        price, pstat = None, "NONPOSITIVE"
     extra = {k: row[k] for k in sorted(row) if k not in SOURCE_FIELDS}
 
     identity = "NOT_APPLICABLE"
@@ -226,6 +239,8 @@ def disposition(r: RowRecord) -> str:
         return "QUARANTINE_IDENTITY_MISMATCH"
     if r.price_status == "INVALID":
         return "QUARANTINE_INVALID_PRICE"
+    if r.price_status == "NONPOSITIVE":
+        return "QUARANTINE_NONPOSITIVE_PRICE"
     if r.price is None:
         return "NULL_PRICE"  # kept in rows.csv with its reason; never 0
     return "CANDIDATE"
@@ -442,7 +457,7 @@ def field_issues(r: RowRecord) -> dict[str, bool]:
     return {
         "invalid_date": r.date_status == "INVALID_DATE",
         "out_of_range": r.date_status == "OUT_OF_REQUEST_RANGE",
-        "invalid_price": r.price_status == "INVALID",
+        "invalid_price": r.price_status in ("INVALID", "NONPOSITIVE"),
         "null_price": r.price_status in NULL_PRICE_STATUSES,
         "unit_mismatch": r.unit_status in ("MISMATCH", "UNPARSEABLE"),
         "identity_mismatch": r.identity_status == "MISMATCH",

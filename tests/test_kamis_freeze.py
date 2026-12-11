@@ -83,6 +83,7 @@ def test_snapshot_keeps_in_range_market_rows_only(src: tuple[kc.Run, Path], tmp_
         "SOURCE_NORMAL_YEAR": 2,
         "OTHER": 0,
         "MARKET_OUTSIDE_REQUEST_RANGE": 1,
+        "MARKET_NONPOSITIVE_PRICE": 0,
     }
     assert c["market_rows_by_disposition"] == {"NULL_PRICE": 1, "OBSERVATION": 2}
     assert m["run"]["run_fingerprint"] == run.fingerprint
