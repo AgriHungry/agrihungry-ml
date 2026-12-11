@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from agrihungry_ml.collection.kat_sale import MARKET_SEOUL_GARAK, parse
+from agrihungry_ml.models import wholesale_spread as sp
 from agrihungry_ml.research import features as ft
 from agrihungry_ml.research.folds import Fold
 from agrihungry_ml.research.panel import Panel
@@ -132,17 +133,11 @@ class WholesaleProvider:
             if "wh_spread" in bundles:
                 now = wp7[off : off + panel.n_days]
                 fit = f_fit_wp7[off : off + panel.n_days]
+                trn = np.arange(panel.n_days) <= info
                 for s in rows:
-                    with np.errstate(all="ignore"):
-                        spread = np.log(st["last"][s] / now)
-                        healthy = np.log(st["last"][s] / fit)
-                    trn = np.arange(panel.n_days) <= info
-                    ref = healthy[trn & np.isfinite(healthy)]
-                    mu, sd = (ref.mean(), ref.std()) if len(ref) > 50 else (np.nan, np.nan)
-                    out.setdefault("wh_spread", np.full((s_n, panel.n_days), np.nan))[s] = spread
-                    out.setdefault("wh_spread_dev", np.full((s_n, panel.n_days), np.nan))[s] = (
-                        spread - mu
-                    ) / (sd if sd > 0 else np.nan)
+                    spread, dev = sp.spread_and_deviation(st["last"][s], now, fit, trn)
+                    for name, value in zip(sp.SPREAD_FEATURES, (spread, dev)):
+                        out.setdefault(name, np.full((s_n, panel.n_days), np.nan))[s] = value
         return out
 
 
@@ -216,7 +211,8 @@ def _item_features(d: dict, fit_hi: int, gap: int, fitted_from: int | None = Non
             if near.sum() >= 5:
                 prof[dd] = ref[near].mean()
         comp["wh_vol_clim_dev"] = lv - prof[doy]
-    return f, comp, vwap[7]
+    # the 7-day price behind the spread: the operational definition unless an outage is simulated
+    return f, comp, vwap[7] if gap else sp.trailing_price(v0, w0)
 
 
 def _origin_shift(shares_by_day: dict[int, dict[str, float]], n: int, gap: int = 0) -> np.ndarray:
@@ -250,7 +246,7 @@ def cross_correlation(raw_dir: Path, panel: Panel, upto: date) -> dict:
         ok = ~np.isnan(d["vol"])
         v0, w0 = np.where(ok, d["vol"], 0.0), np.where(ok, d["value"], 0.0)
         with np.errstate(all="ignore"):
-            wp = _ws(w0, 7) / _ws(v0, 7)
+            wp = sp.trailing_price(v0, w0)
         retail = np.nanmedian(panel.price[panel.item == i], axis=0)
         n = min(len(retail), len(wp) - off, panel.idx(upto) + 1)
         wpr = wp[off : off + n]
