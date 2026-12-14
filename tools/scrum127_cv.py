@@ -1,13 +1,15 @@
-"""SCRUM-127: seasonal-change feature, forecast shrinkage and interval calibration.
+"""SCRUM-127: forecast shrinkage and interval calibration.
 
     uv run python tools/scrum127_cv.py samples --snapshot <frozen snapshot> --out <dir>
     uv run python tools/scrum127_cv.py folds   --snapshot ... --out ... [--folds F1,F2]
-    uv run python tools/scrum127_cv.py step1   --snapshot ... --out ...
+    uv run python tools/scrum127_cv.py step2   --snapshot ... --out ...
+    uv run python tools/scrum127_cv.py step3   --snapshot ... --out ...
 
 The harness of SCRUM-125: 9 folds ending 2026-05-31 (the sealed window is never loaded), the
 research test tasks, operational feature and model code with the ``lgbm-price-v1`` settings.
 Choices are made on F1-F6 and only confirmed on F7-F9. The rules were fixed before scoring, see
-docs/scrum127-forecast-improvements.md. Outputs are git-ignored; only aggregate scores are
+docs/scrum127-forecast-improvements.md. Step 1 (earlier-year change features, rejected) was run by
+the code of commit 6225eb2. Outputs are git-ignored; only aggregate scores are
 printed.
 """
 
@@ -24,7 +26,6 @@ from pathlib import Path
 import numpy as np
 
 from agrihungry_ml.models import boosting as bo
-from agrihungry_ml.models import seasonal_change as sc
 from agrihungry_ml.models import service_models as sm
 from agrihungry_ml.preprocessing.region_daily import STATUS_TRADED, DailyAggregate, SeriesKey
 from agrihungry_ml.research import evalr
@@ -34,10 +35,16 @@ from agrihungry_ml.research.core import PreparedPanel
 from agrihungry_ml.research.runner import Run, write_json
 
 KINDS = ("point", "q_low", "q_high")
-VARIANTS = {"base": (), "seas": sc.SEASONAL_FEATURES}
 SELECT = ("F1", "F2", "F3", "F4", "F5", "F6")
 CONFIRM = ("F7", "F8", "F9")
-N_BASE = len(bo.FEATURE_NAMES)
+GRID = (0.0, 0.5, 1.0)
+EVALUATED = ("F4", "F5", "F6", "F7", "F8", "F9")  # at least 3 earlier folds to calibrate on
+CURRENT = "CURRENT"  # the quantile models as they are
+CQR = "CQR"  # each side moved by the 0.9 quantile of how far the actual value fell outside it
+POINT_ERROR = "POINT_ERROR"  # 0.1 / 0.9 quantiles of the signed point error added to the point
+METHODS = (CQR, POINT_ERROR)
+MIN_SAMPLES = 30  # a cell with fewer out-of-sample errors keeps the quantile models' range
+NOMINAL = 0.8
 
 
 def load(snapshot: Path):
@@ -50,7 +57,7 @@ def load(snapshot: Path):
 
 
 def samples(args) -> None:
-    """Price and seasonal features of every observed target, cached."""
+    """Price features of every observed target (operational build_features), cached."""
     panel, points = load(args.snapshot)
     keys, series = [], {}
     for s, pts in enumerate(points):
@@ -61,7 +68,6 @@ def samples(args) -> None:
             DailyAggregate(key, d, Fraction(p), STATUS_TRADED, 1, 0, 0, ()) for d, p in pts
         ]
     ctx = bo.FeatureContext.build(series)
-    seasonal = sc.SeasonalChange(ctx)
     index, rows, labels = [], [], []
     for s, pts in enumerate(points):
         for h in sm.HORIZONS:
@@ -72,7 +78,7 @@ def samples(args) -> None:
                     continue
                 last, vec = built
                 index.append((s, h, panel.idx(target)))
-                rows.append(np.array(vec + seasonal.values(keys[s], cutoff, target)))
+                rows.append(np.array(vec))
                 labels.append((np.log(actual / last), last, actual))
         if s % 20 == 0:
             print("series", s + 1, "/", len(points), flush=True)
@@ -84,7 +90,7 @@ def samples(args) -> None:
 
 
 def folds(args) -> None:
-    """Log-ratio predictions of every variant on every fold's test tasks."""
+    """Log-ratio predictions of lgbm-price-v1 on every fold's test tasks."""
     panel, _ = load(args.snapshot)
     z = np.load(args.out / "samples.npz")
     index, x, y = z["index"], z["x"], z["y"]
@@ -103,18 +109,14 @@ def folds(args) -> None:
         if not np.allclose(y[test, 1], table.last) or not np.allclose(y[test, 2], table.actual):
             raise AssertionError("TEST_TASKS_DIFFER_FROM_HARNESS")
         train = index[:, 2] <= panel.idx(fold.info_date)
-        out: dict[str, np.ndarray] = {}
-        for variant, extra in VARIANTS.items():
+        out = {k: np.full(len(table.s), np.nan) for k in KINDS}
+        for h in sm.HORIZONS:
+            model = bo.BoostingLogRatio(config, intervals=True)
+            m = train & (index[:, 1] == h)
+            model.fit({h: (x[m], y[m, 0])})
+            rows = np.flatnonzero(table.h == h)
             for k in KINDS:
-                out[f"{variant}|{k}"] = np.full(len(table.s), np.nan)
-            matrix = x[:, : N_BASE + len(extra)]
-            for h in sm.HORIZONS:
-                model = bo.BoostingLogRatio(config, intervals=True, extra_features=extra)
-                m = train & (index[:, 1] == h)
-                model.fit({h: (matrix[m], y[m, 0])})
-                rows = np.flatnonzero(table.h == h)
-                for k in KINDS:
-                    out[f"{variant}|{k}"][rows] = model.predict(h, list(matrix[test[rows]]), k)
+                out[k][rows] = model.predict(h, list(x[test[rows]]), k)
         np.savez_compressed(args.out / f"pred_{fold.name}.npz", **out)
         print("fold", fold.name, "done", flush=True)
 
@@ -130,13 +132,13 @@ class Scores:
         self.tables = {f.name: run.table(f)[0] for f in self.folds}
         self.preds = {f.name: dict(np.load(args.out / f"pred_{f.name}.npz")) for f in self.folds}
 
-    def prices(self, variant: str, chosen, k: dict[int, float] | None = None) -> list[np.ndarray]:
+    def prices(self, chosen, k: dict[int, float] | None = None) -> list[np.ndarray]:
         """Point forecasts, ``last * exp(k_h * log ratio)``."""
         out = []
         for name in chosen:
             t = self.tables[name]
             factor = np.ones(len(t.h)) if k is None else np.array([k[int(h)] for h in t.h])
-            out.append(t.last * np.exp(factor * self.preds[name][f"{variant}|point"]))
+            out.append(t.last * np.exp(factor * self.preds[name]["point"]))
         return out
 
     def score(self, prices: list[np.ndarray], chosen) -> dict:
@@ -152,7 +154,6 @@ class Scores:
                 h: float(np.mean([v["ratio_mean"] for (_, hh), v in cells.items() if hh == h]))
                 for h in fo.HORIZONS
             },
-            "cells": {f"{self.names[i]}|h{h}": v["ratio_mean"] for (i, h), v in cells.items()},
         }
 
     def bootstrap(self, a, b, chosen, only_h: int | None = None) -> dict:
@@ -163,48 +164,198 @@ class Scores:
 WINDOWS = {"F1-F6": SELECT, "F7-F9": CONFIRM, "F1-F9": SELECT + CONFIRM}
 
 
-def step1(args) -> None:
-    s = Scores(args)
-    result: dict = {}
+def choose_shrink(s: Scores) -> tuple[dict[int, float], dict]:
+    """k per horizon on F1-F6 (ties go towards 1), kept only if F7-F9 is not worse than k = 1."""
+    table: dict = {}
     for window, chosen in WINDOWS.items():
-        base, seas = s.prices("base", chosen), s.prices("seas", chosen)
-        result[window] = {
-            "base": s.score(base, chosen),
-            "seas": s.score(seas, chosen),
-            "bootstrap": s.bootstrap(seas, base, chosen),
-            "bootstrap_per_h": {h: s.bootstrap(seas, base, chosen, h) for h in fo.HORIZONS},
+        for k in GRID:
+            prices = s.prices(chosen, dict.fromkeys(fo.HORIZONS, k))
+            table[f"{window}|k{k}"] = s.score(prices, chosen)
+    result: dict = {"scores": table, "horizons": {}}
+    picked: dict[int, float] = {}
+    for h in fo.HORIZONS:
+        select = {k: table[f"F1-F6|k{k}"]["per_h"][h] for k in GRID}
+        best = min(GRID, key=select.get)
+        tied = [best]
+        boot = {}
+        for k in GRID:
+            if k == best:
+                continue
+            a = s.prices(SELECT, dict.fromkeys(fo.HORIZONS, k))
+            b = s.prices(SELECT, dict.fromkeys(fo.HORIZONS, best))
+            boot[k] = s.bootstrap(a, b, SELECT, h)
+            if select[k] - select[best] < 0.001 and not boot[k]["distinct"]:
+                tied.append(k)
+        selected = max(tied)
+        confirm = {k: table[f"F7-F9|k{k}"]["per_h"][h] for k in GRID}
+        picked[h] = 1.0 if confirm[selected] > confirm[1.0] else selected
+        result["horizons"][h] = {
+            "F1-F6": select,
+            "F7-F9": confirm,
+            "bootstrap_vs_best": boot,
+            "selected": selected,
+            "kept": picked[h],
         }
-    select, confirm = result["F1-F6"], result["F7-F9"]
-    worse = {n: confirm["seas"]["per_item"][n] - confirm["base"]["per_item"][n] for n in s.names}
-    checks = {
-        "select_lower": select["seas"]["score"] < select["base"]["score"],
-        "confirm_ratio": confirm["seas"]["score"] / confirm["base"]["score"],
-        "worst_item_change": max(worse.values()),
-    }
-    checks["adopted"] = bool(
-        checks["select_lower"]
-        and checks["confirm_ratio"] <= 1.0
-        and checks["worst_item_change"] <= 0.02
+    result["kept"] = picked
+    return picked, result
+
+
+def step2(args) -> None:
+    s = Scores(args)
+    picked, result = choose_shrink(s)
+    write_json(args.out / "step2.json", result)
+    for h, r in result["horizons"].items():
+        print(
+            f"h{h} F1-F6 "
+            + " ".join(f"k{k}={v:.4f}" for k, v in r["F1-F6"].items())
+            + " | F7-F9 "
+            + " ".join(f"k{k}={v:.4f}" for k, v in r["F7-F9"].items())
+            + f" | selected {r['selected']} kept {r['kept']}"
+        )
+        for k, b in r["bootstrap_vs_best"].items():
+            print(f"    k{k} vs best: {b['score_ratio']:.4f} {[round(c, 4) for c in b['ci95']]}")
+    print("kept", picked)
+
+
+def offsets(
+    method: str,
+    point: Sequence[float],
+    q_low: Sequence[float],
+    q_high: Sequence[float],
+    actual: Sequence[float],
+) -> tuple[float, float]:
+    """``(a, b)`` of one item and horizon (all arguments are log ratios)."""
+    y = np.asarray(actual, dtype=float)
+    if method == CQR:
+        below = np.asarray(q_low, dtype=float) - y
+        above = y - np.asarray(q_high, dtype=float)
+        return float(np.quantile(below, 0.9)), float(np.quantile(above, 0.9))
+    if method == POINT_ERROR:
+        error = y - np.asarray(point, dtype=float)
+        return float(np.quantile(error, 0.1)), float(np.quantile(error, 0.9))
+    raise ValueError("UNKNOWN_CALIBRATION_METHOD")
+
+
+def bounds(
+    method: str, point: float, q_low: float, q_high: float, a: float, b: float
+) -> tuple[float, float]:
+    """Calibrated ``(lo, hi)`` log ratios; the range is widened to contain the point."""
+    if method == CQR:
+        lo, hi = q_low - a, q_high + b
+    elif method == POINT_ERROR:
+        lo, hi = point + a, point + b
+    else:
+        raise ValueError("UNKNOWN_CALIBRATION_METHOD")
+    return min(lo, point), max(hi, point)
+
+
+def cell_offsets(s: Scores, k: dict[int, float], chosen, method: str) -> dict:
+    """``{(item index, h): (a, b, n)}`` from the out-of-sample errors of the chosen folds."""
+    tables = [s.tables[n] for n in chosen]
+    item = np.concatenate([t.item for t in tables])
+    horizon = np.concatenate([t.h for t in tables])
+    factor = np.array([k[int(h)] for h in horizon])
+    point = factor * np.concatenate([s.preds[n]["point"] for n in chosen])
+    low = np.concatenate([s.preds[n]["q_low"] for n in chosen])
+    high = np.concatenate([s.preds[n]["q_high"] for n in chosen])
+    actual = np.log(
+        np.concatenate([t.actual for t in tables]) / np.concatenate([t.last for t in tables])
     )
-    result["checks"] = checks
-    write_json(args.out / "step1.json", result)
-    for window in WINDOWS:
-        r = result[window]
-        print(f"== {window}  bootstrap seas/base {r['bootstrap']}")
-        for v in VARIANTS:
+    out = {}
+    for i in range(len(s.names)):
+        for h in fo.HORIZONS:
+            m = (item == i) & (horizon == h)
+            if m.sum() >= MIN_SAMPLES:
+                a, b = offsets(method, point[m], low[m], high[m], actual[m])
+                out[i, h] = (a, b, int(m.sum()))
+    return out
+
+
+def ranges(s: Scores, k: dict[int, float], name: str, method: str, cells: dict):
+    """``(lower, upper)`` prices of one fold, widened to contain the point (the service rule)."""
+    t, p = s.tables[name], s.preds[name]
+    point = np.array([k[int(h)] for h in t.h]) * p["point"]
+    lo = np.minimum(p["q_low"], point)
+    hi = np.maximum(p["q_high"], point)
+    if method != CURRENT:
+        for (i, h), (a, b, _) in cells.items():
+            m = np.flatnonzero((t.item == i) & (t.h == h))
+            for j in m:
+                lo[j], hi[j] = bounds(method, point[j], p["q_low"][j], p["q_high"][j], a, b)
+    return t.last * np.exp(lo), t.last * np.exp(hi)
+
+
+def coverage_report(s: Scores, chosen, lo: dict, hi: dict) -> dict:
+    """Coverage, relative width and pinball loss of one method over the chosen folds."""
+    tables = [s.tables[n] for n in chosen]
+    cells = evalr.interval_metrics(
+        tables, [lo[n] for n in chosen], [hi[n] for n in chosen], len(s.names)
+    )
+    inside = {n: (s.tables[n].actual >= lo[n]) & (s.tables[n].actual <= hi[n]) for n in chosen}
+    every = np.concatenate([inside[n] for n in chosen])
+    item = np.concatenate([t.item for t in tables])
+    horizon = np.concatenate([t.h for t in tables])
+    per_fold = [float(inside[n].mean()) for n in chosen]
+    return {
+        "coverage": float(every.mean()),
+        "gap": float(np.mean([abs(c["coverage"] - NOMINAL) for c in cells.values()])),
+        "rel_width": float(np.mean([c["rel_width"] for c in cells.values()])),
+        "pinball": float(np.mean([c["pinball"] for c in cells.values()])),
+        "fold_sd": float(np.std(per_fold, ddof=1)),
+        "per_fold": dict(zip(chosen, per_fold, strict=True)),
+        "per_h": {h: float(every[horizon == h].mean()) for h in fo.HORIZONS},
+        "per_item": {n: float(every[item == i].mean()) for i, n in enumerate(s.names)},
+        "item_h": {f"{s.names[i]}|h{h}": c["coverage"] for (i, h), c in cells.items()},
+    }
+
+
+def step3(args) -> None:
+    s = Scores(args)
+    k, _ = choose_shrink(s)
+    order = [f.name for f in s.folds]
+    lo: dict = {}
+    hi: dict = {}
+    for method in (CURRENT, *METHODS):
+        lo[method], hi[method] = {}, {}
+        for name in EVALUATED:
+            earlier = order[: order.index(name)]
+            cells = {} if method == CURRENT else cell_offsets(s, k, earlier, method)
+            lo[method][name], hi[method][name] = ranges(s, k, name, method, cells)
+    windows = {"F4-F6": ("F4", "F5", "F6"), "F7-F9": CONFIRM, "F4-F9": EVALUATED}
+    result: dict = {
+        window: {m: coverage_report(s, chosen, lo[m], hi[m]) for m in lo}
+        for window, chosen in windows.items()
+    }
+    select = result["F4-F6"]
+    best = min(r["gap"] for r in select.values())
+    tied = [m for m, r in select.items() if r["gap"] - best < 0.01]
+    selected = min(tied, key=lambda m: select[m]["rel_width"])
+    confirm = result["F7-F9"]
+    kept = CURRENT if confirm[selected]["gap"] > confirm[CURRENT]["gap"] else selected
+    result["choice"] = {"selected": selected, "kept": kept, "shrink": k}
+    # the current method on every fold, comparable with SCRUM-125 section 6.4
+    every = {n: ranges(s, dict.fromkeys(fo.HORIZONS, 1.0), n, CURRENT, {}) for n in order}
+    result["current_F1-F9"] = coverage_report(
+        s, order, {n: v[0] for n, v in every.items()}, {n: v[1] for n, v in every.items()}
+    )
+    write_json(args.out / "step3.json", result)
+    for window in windows:
+        print(f"== {window}")
+        for m, r in result[window].items():
             print(
-                f"  {v:5s} {r[v]['score']:.4f} "
-                + " ".join(f"h{h}={x:.4f}" for h, x in r[v]["per_h"].items())
+                f"  {m:12s} coverage {r['coverage']:.3f} gap {r['gap']:.4f} width "
+                f"{r['rel_width']:.4f} pinball {r['pinball']:.1f} fold_sd {r['fold_sd']:.4f} "
+                + " ".join(f"h{h}={v:.3f}" for h, v in r["per_h"].items())
             )
-        for h, b in r["bootstrap_per_h"].items():
-            print(f"    h{h} {b['score_ratio']:.4f} {[round(c, 4) for c in b['ci95']]}")
-        for n in s.names:
-            print(f"    {n:12s} {r['base']['per_item'][n]:.4f} {r['seas']['per_item'][n]:.4f}")
-    print(checks)
+    print("== per item F4-F9: " + " / ".join(result["F4-F9"]))
+    for n in s.names:
+        print(f"  {n:12s} " + " ".join(f"{r['per_item'][n]:.3f}" for r in result["F4-F9"].values()))
+    print("current F1-F9", round(result["current_F1-F9"]["coverage"], 3))
+    print(result["choice"])
 
 
 def main() -> None:
-    commands = {"samples": samples, "folds": folds, "step1": step1}
+    commands = {"samples": samples, "folds": folds, "step2": step2, "step3": step3}
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=list(commands))
     parser.add_argument("--snapshot", type=Path, required=True)
