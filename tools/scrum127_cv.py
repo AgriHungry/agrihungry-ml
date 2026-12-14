@@ -29,12 +29,12 @@ from pathlib import Path
 import numpy as np
 
 from agrihungry_ml.models import boosting as bo
-from agrihungry_ml.models import seasonal_change as sc
 from agrihungry_ml.models import service_models as sm
 from agrihungry_ml.preprocessing.region_daily import STATUS_TRADED, DailyAggregate, SeriesKey
 from agrihungry_ml.research import evalr
 from agrihungry_ml.research import folds as fo
 from agrihungry_ml.research import panel as pn
+from agrihungry_ml.research import seasonal_change as sc
 from agrihungry_ml.research.core import PreparedPanel
 from agrihungry_ml.research.runner import Run, write_json
 
@@ -42,6 +42,8 @@ KINDS = ("point", "q_low", "q_high")
 SELECT = ("F1", "F2", "F3", "F4", "F5", "F6")
 CONFIRM = ("F7", "F8", "F9")
 GRID = (0.0, 0.5, 1.0)
+# k_h of the rejected lgbm-price-v2 candidate (step 2)
+CANDIDATE_SHRINK = {1: 0.0, 7: 1.0, 14: 1.0, 28: 1.0}
 EVALUATED = ("F4", "F5", "F6", "F7", "F8", "F9")  # at least 3 earlier folds to calibrate on
 CURRENT = "CURRENT"  # the quantile models as they are
 CQR = "CQR"  # each side moved by the 0.9 quantile of how far the actual value fell outside it
@@ -398,7 +400,7 @@ def sealed(args) -> None:
             f.name: predict_fold(panel, run, f, index, x, y, extra) for f in SEALED_FOLDS
         }
         print(model, "done", flush=True)
-    shrink = {"v1": dict.fromkeys(fo.HORIZONS, 1.0), "v2": sm.PRICE_V2_SHRINK}
+    shrink = {"v1": dict.fromkeys(fo.HORIZONS, 1.0), "v2": CANDIDATE_SHRINK}
     result: dict = {
         "folds": {f.name: [f.test_start.isoformat(), f.test_end.isoformat()] for f in SEALED_FOLDS},
         "tasks": {n: int(len(s.tables[n].s)) for n in names},

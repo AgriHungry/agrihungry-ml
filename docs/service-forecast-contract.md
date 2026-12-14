@@ -68,6 +68,10 @@ stdout 한 줄 JSON 키: `command, status, reason, model_version, base_date, bat
 - `evaluation_id` = `scrum125-spread-cv9-20240301-20260531`(교차검증 근거: [SCRUM-125 6장](scrum125-wholesale-spread-model.md#6-교차검증)).
 - 본문 `model.wholesale`: `status`(`OK`, `NOT_PROVIDED`, `FILE_UNUSABLE`, `NO_USABLE_ITEM`, `MAPPING_…`, `UNEXPECTED_…`, `SPREAD_FAILED_CHECK_…`), `lag_days`, `cutoff`, `max_reuse_days`, `rows_used`, `lines_skipped`, `used_rows_sha256`, `items{품목: last_day, age_days, history_days, route}`, `series_by_route`. BE가 검사하는 머리 10개 키와 `series[]`의 모양은 그대로입니다(본문 `model`은 설명용). 같은 `--out-dir`에 다른 도매 값으로 다시 실행하면 `OUTPUT_CONFLICT`입니다.
 
+### 3.3 `lgbm-price-v2` — 추가하지 않음 (SCRUM-127)
+
+예년의 향후 변화율 특징·예측 폭 줄이기·구간 보정을 시험했지만 채택 기준을 통과하지 못해 `lgbm-price-v2`라는 모델은 **등록하지 않았습니다**. `--model`의 선택지, 산출물 모양, 구간 규칙은 위 그대로입니다. 근거: [SCRUM-127](scrum127-forecast-improvements.md).
+
 ## 4. 입력 CSV 계약
 
 UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서 포함, 열 추가 불가). 한 행 = 한 (지역, 품목, 날짜)의 일별 대표가(운영 DB `price_daily_actual`의 지역 중앙값 `REGION_MEDIAN_V1`을 내보낸 값).

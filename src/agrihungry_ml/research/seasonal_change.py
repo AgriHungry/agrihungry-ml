@@ -6,6 +6,9 @@ from the price near ``c - 364y`` to the price near ``T - 364y`` is taken per reg
 the regions that have both observations; ``seas_chg`` is the mean over the usable years and
 ``seas_years`` their number (0..3; ``seas_chg`` is missing with 0). Nothing dated after ``c`` is
 read.
+
+Offline research only: no service model uses it. It failed the adoption rules of
+docs/scrum127-forecast-improvements.md (also on the sealed window).
 """
 
 from __future__ import annotations
