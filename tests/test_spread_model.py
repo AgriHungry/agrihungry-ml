@@ -3,6 +3,7 @@ without wholesale data, and the unchanged output of ``lgbm-price-v1``. Synthetic
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from datetime import date, timedelta
@@ -20,6 +21,9 @@ from test_service_forecast import BASE, CATALOG, CUTOFF, GENERATED, history_rows
 
 # Body hash of lgbm-price-v1 on ``history_rows()``, produced by the code before SCRUM-125.
 PRICE_V1_BODY_SHA256 = "a4c22fb0d8272c3ecd946f5da5df05edef2a9f50da85cb9bc615ba3c77d330f1"
+# Body hash of lgbm-spread-v1 on ``history_rows()`` and ``wholesale_csv()``, produced by the code
+# before SCRUM-127.
+SPREAD_V1_BODY_SHA256 = "05373277160e74e6a2678ed87644df866d086add2b9f3417cfba92b8dabd5299"
 MAPPING = Path(__file__).resolve().parents[1] / "config" / "wholesale_items.json"
 START = CUTOFF - timedelta(days=330)
 
@@ -273,3 +277,8 @@ def test_lgbm_price_v1_output_is_unchanged(tmp_path: Path, monkeypatch: pytest.M
         generated_at=GENERATED,
     )
     assert result.written.header["forecast_sha256"] == PRICE_V1_BODY_SHA256
+
+
+def test_the_spread_model_output_is_unchanged(runs: dict[str, Any]) -> None:
+    body = (runs["root"] / "spread" / sf.BODY_FILE).read_bytes()
+    assert hashlib.sha256(body).hexdigest() == SPREAD_V1_BODY_SHA256
