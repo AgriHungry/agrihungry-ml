@@ -12,9 +12,11 @@ The production path does not know which model produces the numbers. A model is a
 the model never sees a later row). The runner, not the model, validates what comes back
 (``service_forecast.check_export``), so a new model cannot weaken the pre-export checks.
 
-Two implementations: :class:`LgbmSpreadV1` (default, SCRUM-125: price features plus the
-retail-wholesale spread) and :class:`LgbmPriceV1` (price features only, which the former falls
-back to). Adding a model means writing a class like them and registering it in :data:`MODELS`.
+Implementations: :class:`LgbmSpreadV1` (default, SCRUM-125: price features plus the
+retail-wholesale spread), :class:`LgbmPriceV1` (price features only, which the former falls back
+to) and :class:`LgbmPriceV2` (SCRUM-127: price features plus the change over the same span in
+earlier years). Adding a model means writing a class like them and registering it in
+:data:`MODELS`.
 """
 
 from __future__ import annotations
@@ -140,6 +142,51 @@ class LgbmPriceV1:
         return ModelOutput(fit.forecasts, fit.skipped, info, dict(LGBM_INTERVAL))
 
 
+# --- lgbm-price-v2 -------------------------------------------------------------------------
+
+PRICE_V2_EVALUATION_ID = "scrum127-price-v2-sealed-20260601-20261210"
+# h -> k of ``point = last * exp(k * predicted log ratio)``, selected on folds F1-F6 (SCRUM-127).
+# With k = 0 the h1 point is the last observation itself; the quantile models are not scaled.
+PRICE_V2_SHRINK = {1: 0.0, 7: 1.0, 14: 1.0, 28: 1.0}
+
+
+@dataclass
+class LgbmPriceV2:
+    """``lgbm-price-v1`` plus ``seas_chg`` / ``seas_years`` and ``PRICE_V2_SHRINK`` (SCRUM-127).
+
+    Same settings, training samples, abstention and interval rule as ``lgbm-price-v1``; see
+    ``models.seasonal_change`` for the two features.
+    """
+
+    name: str = "lgbm-price-v2"
+    evaluation_id: str = PRICE_V2_EVALUATION_ID
+    config_fields: dict[str, Any] = field(default_factory=lambda: dict(LGBM_CONFIG_FIELDS))
+
+    def run(
+        self,
+        history: Mapping[SeriesRef, Sequence[tuple[date, float]]],
+        *,
+        base_date: date,
+        lag: int,
+    ) -> ModelOutput:
+        fit = _fit_and_forecast(
+            history,
+            base_date=base_date,
+            lag=lag,
+            fields=self.config_fields,
+            seasonal=True,
+            shrink=PRICE_V2_SHRINK,
+        )
+        info = {
+            "name": "lgbm_log_ratio_price_seasonal",
+            "description": "lgbm-price-v1 plus the price change over the same span in earlier "
+            "years; the h1 point is the last observation",
+            **fit.info,
+            "point_shrink_by_horizon": {str(h): k for h, k in PRICE_V2_SHRINK.items()},
+        }
+        return ModelOutput(fit.forecasts, fit.skipped, info, dict(LGBM_INTERVAL))
+
+
 # --- shared training and prediction --------------------------------------------------------
 
 
@@ -178,16 +225,21 @@ def _fit_and_forecast(
     lag: int,
     fields: Mapping[str, Any],
     spread: _Spread | None = None,
+    seasonal: bool = False,
+    shrink: Mapping[int, float] | None = None,
 ) -> _Fit:
     """Train per horizon on everything up to the cutoff and forecast every series.
 
     Without ``spread`` this is ``lgbm-price-v1``. With it, a second model with the same settings
     and the two spread columns is trained; each series is forecast by one of the two.
+    ``seasonal`` (``lgbm-price-v2``, not combined with ``spread``) adds the two earlier-year
+    columns; ``shrink`` scales the point log ratio per horizon.
     """
     # Heavy imports only when a model is actually run.
     from agrihungry_ml.models import backtest as bt
     from agrihungry_ml.models import boosting as bo
     from agrihungry_ml.models import boosting_compare as bc
+    from agrihungry_ml.models.seasonal_change import SEASONAL_FEATURES, SeasonalChange
     from agrihungry_ml.models.wholesale_spread import SPREAD_FEATURES
     from agrihungry_ml.preprocessing.region_daily import (
         STATUS_TRADED,
@@ -221,8 +273,13 @@ def _fit_and_forecast(
     ctx = bo.FeatureContext.build(series)
     refs = {key: ref for ref, key in keys.items()}
 
+    if seasonal and spread is not None:
+        raise AssertionError("SEASONAL_AND_SPREAD_NOT_COMBINED")
+    earlier = SeasonalChange(ctx) if seasonal else None
     models: dict[str, Any] = {}
-    if spread is None or spread.price_only:
+    if earlier is not None:
+        models["price"] = bo.BoostingLogRatio(cfg, intervals=True, extra_features=SEASONAL_FEATURES)
+    elif spread is None or spread.price_only:
         models["price"] = bo.BoostingLogRatio(cfg, intervals=True)
     if spread is not None and set(history) - spread.price_only:
         models["spread"] = bo.BoostingLogRatio(cfg, intervals=True, extra_features=SPREAD_FEATURES)
@@ -247,6 +304,11 @@ def _fit_and_forecast(
                 if name == "spread":
                     rows = [
                         s.vec + spread.values(refs[s.task.key], s.task.cutoff)  # type: ignore[union-attr]
+                        for s in samples
+                    ]
+                elif earlier is not None:
+                    rows = [
+                        s.vec + earlier.values(s.task.key, s.task.cutoff, s.task.target)
                         for s in samples
                     ]
                 else:
@@ -284,7 +346,10 @@ def _fit_and_forecast(
             use_price = spread is None or ref in spread.price_only
             extra = [] if use_price else spread.values(ref, cutoff)  # type: ignore[union-attr]
             for h, f in zip(HORIZONS, feats, strict=True):
-                batch["price" if use_price else "spread", h].append((ref, f[1] + extra))  # type: ignore[index]
+                row = f[1] + extra  # type: ignore[index]
+                if earlier is not None:
+                    row += earlier.values(keys[ref], cutoff, base_date + timedelta(days=h))
+                batch["price" if use_price else "spread", h].append((ref, row))
 
     log_ratios: dict[tuple[SeriesRef, int], tuple[float, float, float]] = {}
     unfit = {
@@ -307,7 +372,10 @@ def _fit_and_forecast(
         last = last_price[ref]
         per_h: dict[int, Forecast] = {}
         for h in HORIZONS:
-            p, lo, hi = (last * math.exp(v) for v in log_ratios[(ref, h)])
+            point, low, high = log_ratios[(ref, h)]
+            if shrink is not None:
+                point *= shrink[h]
+            p, lo, hi = (last * math.exp(v) for v in (point, low, high))
             if lo <= hi and not lo <= p <= hi:
                 lo, hi = min(lo, p), max(hi, p)
                 widened += 1
@@ -317,6 +385,8 @@ def _fit_and_forecast(
     features = [bo.ALL_FEATURE_NAMES[i] for i in cfg.columns()]
     if "spread" in models:
         features += list(SPREAD_FEATURES)
+    if earlier is not None:
+        features += list(SEASONAL_FEATURES)
     info = {
         "config": {**asdict(cfg), "num_threads": cfg.params(cfg.objective)["num_threads"]},
         "config_source": "SCRUM-115 tuning window, docs/scrum115-boosting-candidate.md",
@@ -517,6 +587,7 @@ class LgbmSpreadV1:
 
 MODELS: dict[str, Callable[[], ServiceModel]] = {
     "lgbm-price-v1": LgbmPriceV1,
+    "lgbm-price-v2": LgbmPriceV2,
     "lgbm-spread-v1": LgbmSpreadV1,
 }
 DEFAULT_MODEL = "lgbm-spread-v1"
