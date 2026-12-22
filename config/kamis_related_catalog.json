@@ -1,0 +1,173 @@
+{
+  "catalog_schema": 1,
+  "catalog_id": "scrum115-related-items-v1",
+  "status": "RESEARCH_RELATED_ITEMS",
+  "status_note": "SCRUM-115 research catalog: related items (garlic, green onion, pear, mandarin) for 3 long-history regions. Codes confirmed by live probes on 2026-12-10 (item and kind names read from the responses); NOT the service catalog.",
+  "source": {
+    "name": "KAMIS",
+    "action": "periodRetailProductList",
+    "price_type": "RETAIL",
+    "currency": "KRW",
+    "product_class": "01 소매",
+    "convert_kg_yn": "N"
+  },
+  "code_table": {
+    "title": "농축수산물 품목 및 등급 코드표",
+    "url": "https://www.kamis.or.kr/customer/board/board_file.do?brdctsfileno=15636&brdctsno=424245&brdno=4",
+    "linked_from": "https://www.kamis.or.kr/customer/reference/openapi_list.do?action=detail&boardno=17",
+    "sha256": "98d00a808a758b89b95588d98e76ecae996150a6ed90d921ffa6b87c174e3b46",
+    "bytes": 114357,
+    "sheets_used": [
+      "코드통합(부류+품목+품종코드)",
+      "산물코드",
+      "등급코드",
+      "지역 및 시장 코드"
+    ],
+    "verified_on": "2026-11-30",
+    "verification_note": "Applies to the 5 original regions and the 4 items only. The 9 regions added by SCRUM-41 have empty markets because the code table could not be downloaded on 2026-12-07; their market codes are NOT verified and are left empty until read from the sheet. Codes read with stdlib zipfile/XML from a copy whose SHA-256 matches the value above. The file itself is not committed."
+  },
+  "regions": [
+    {
+      "country_code": "3211",
+      "name": "춘천",
+      "markets": [
+        {
+          "market_code": "0320401",
+          "name": "E-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0320001",
+          "name": "중앙",
+          "market_type": "01 도매/전통시장"
+        },
+        {
+          "market_code": "0321100",
+          "name": "춘천",
+          "market_type": "01 도매/전통시장"
+        }
+      ]
+    },
+    {
+      "country_code": "3511",
+      "name": "전주",
+      "markets": [
+        {
+          "market_code": "0350401",
+          "name": "C-유통",
+          "market_type": "02 대형유통업체"
+        },
+        {
+          "market_code": "0350001",
+          "name": "남부",
+          "market_type": "01 도매/전통시장"
+        },
+        {
+          "market_code": "0351100",
+          "name": "전주",
+          "market_type": "01 도매/전통시장"
+        }
+      ]
+    },
+    {
+      "country_code": "3111",
+      "name": "수원",
+      "markets": [],
+      "note": "Added by SCRUM-41. Market codes not yet read from the official code table (download failed 2026-12-07); left empty, never inferred. Response market names resolve to market_code_status UNKNOWN until filled."
+    }
+  ],
+  "items": [
+    {
+      "key": "garlic",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "258",
+      "item_name": "깐마늘(국산)",
+      "kind_code": "01",
+      "kind_name": "깐마늘(국산)",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": [
+        "04"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": null,
+      "verification": "LIVE_PROBE_NAME_CONFIRMED",
+      "live_observed": "2026-12-10 probe, region 3111, 2026-11-01..2026-11-27, 20 dates, kindname '깐마늘(국산)(1kg)'",
+      "seasonality_note": "Related-item series for SCRUM-115 (substitute/complement of onion/apple). Gaps outside the season are kept missing."
+    },
+    {
+      "key": "greenonion",
+      "category_code": "200",
+      "category_name": "채소류",
+      "item_code": "246",
+      "item_name": "파",
+      "kind_code": "00",
+      "kind_name": "대파",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": [
+        "04"
+      ],
+      "unit": "1kg",
+      "retail_unit": {
+        "name": "kg",
+        "size": "1"
+      },
+      "product_no": null,
+      "verification": "LIVE_PROBE_NAME_CONFIRMED",
+      "live_observed": "2026-12-10 probe, region 3111, 2026-11-01..2026-11-27, 20 dates, kindname '대파(1kg)'",
+      "seasonality_note": "Related-item series for SCRUM-115 (substitute/complement of onion/apple). Gaps outside the season are kept missing."
+    },
+    {
+      "key": "pear",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "412",
+      "item_name": "배",
+      "kind_code": "01",
+      "kind_name": "신고",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": [
+        "04"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "0개",
+        "size": "10"
+      },
+      "product_no": null,
+      "verification": "LIVE_PROBE_NAME_CONFIRMED",
+      "live_observed": "2026-12-10 probe, region 3111, 2026-11-01..2026-11-27, 20 dates, kindname '신고(10개)'",
+      "seasonality_note": "Related-item series for SCRUM-115 (substitute/complement of onion/apple). Gaps outside the season are kept missing."
+    },
+    {
+      "key": "mandarin",
+      "category_code": "400",
+      "category_name": "과일류",
+      "item_code": "415",
+      "item_name": "감귤",
+      "kind_code": "01",
+      "kind_name": "노지",
+      "rank_code": "04",
+      "rank_name": "상품",
+      "retail_ranks_in_table": [
+        "04"
+      ],
+      "unit": "10개",
+      "retail_unit": {
+        "name": "0개",
+        "size": "10"
+      },
+      "product_no": null,
+      "verification": "LIVE_PROBE_NAME_CONFIRMED",
+      "live_observed": "2026-12-10 probe, region 3111, 2026-11-01..2026-11-27, 20 dates, kindname '노지(10개)'",
+      "seasonality_note": "Related-item series for SCRUM-115 (substitute/complement of onion/apple). Gaps outside the season are kept missing."
+    }
+  ]
+}

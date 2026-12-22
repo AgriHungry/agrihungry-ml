@@ -1,0 +1,3328 @@
+{
+  "data": {
+    "aggregates": 9995,
+    "by_status": {
+      "TRADED": 9995
+    },
+    "dash_rows_counted": 1214,
+    "first_date": "2022-11-30",
+    "item_groups": 4,
+    "last_date": "2026-11-27",
+    "series": 20,
+    "traded_by_valid_market_count": {
+      "1": 3777,
+      "2": 6218
+    },
+    "traded_non_integer_median": 20,
+    "traded_only_unknown_market": 169,
+    "traded_with_unknown_market": 169,
+    "units_by_item_key": {
+      "apple": [
+        "10개"
+      ],
+      "cabbage": [
+        "1포기"
+      ],
+      "onion": [
+        "1kg"
+      ],
+      "radish": [
+        "1개"
+      ]
+    }
+  },
+  "experiment_id": "scrum68-baseline-v1",
+  "experiment_schema": 1,
+  "input": {
+    "file_sha256": {
+      "manifest.json": "572db455d98764418c06876bd4554a105675cbd8611c3550fb41d593ab5d6ee1",
+      "market_observations.csv": "4be722125474e8f1cd62d39e732699648b8d40e0f345c01b5496f59b14e2dad9",
+      "market_rows.csv": "c29097fd8702f820ec24cc488f5f5c5c45b71f244e8496c40f022ad6789a2a2d"
+    },
+    "market_rows": 17427,
+    "snapshot_id": "scrum39_20261130_market_v1",
+    "unchanged_after_run": true
+  },
+  "package_version": "0.1.0",
+  "rules": {
+    "availability_assumption": "observation of day d usable from base date d+lag (date-level, inclusive; historical replay assumption; actual publication/revision times unknown)",
+    "horizons_days": [
+      1,
+      7,
+      14,
+      28
+    ],
+    "models": {
+      "mean_reversion_fitted": "last*exp(a+b*log(last/rolling_mean_28d)), OLS per item group+horizon (regions pooled), fit once on targets <= fit_label_cutoff, >=30 samples",
+      "persistence": "last observed aggregate at cutoff, abstain if older than 7 days",
+      "rolling_mean_28d": "mean of observed aggregates in the 28 days ending at cutoff, >=3 obs",
+      "rolling_median_28d": "median of the same window, >=3 obs",
+      "seasonal_naive_52w": "observed aggregate nearest target-364d within +-3 days"
+    },
+    "primary_lag_days": 1,
+    "region_rule": "median of VALID market prices per region+item+variety+grade+unit+date; UNKNOWN-code markets included unmerged; DASH counted, never 0, never in median; all-DASH date -> price null, MISSING; no row for dates without source rows",
+    "region_rule_version": "REGION_MEDIAN_V1_PROVISIONAL",
+    "split": "train period ends 2025-11-29; test targets and origins in [2025-11-30, 2026-11-29]; fitted model uses only targets <= 2025-11-30 - lag (labels available at the first test origin), see runs[].fit_label_cutoff",
+    "target": "observed TRADED region daily median (empirical, market set varies); MISSING and no-source days are not scored"
+  },
+  "runs": [
+    {
+      "fit_label_cutoff": "2025-11-29",
+      "fitted_mean_reversion": {
+        "apple/400-411-05/rank04/10개|h1": {
+          "intercept": 0.0021,
+          "n_train": 2843,
+          "slope": -0.1971
+        },
+        "apple/400-411-05/rank04/10개|h14": {
+          "intercept": 0.0105,
+          "n_train": 2652,
+          "slope": -0.4946
+        },
+        "apple/400-411-05/rank04/10개|h28": {
+          "intercept": 0.0209,
+          "n_train": 2454,
+          "slope": -0.5524
+        },
+        "apple/400-411-05/rank04/10개|h7": {
+          "intercept": 0.0053,
+          "n_train": 2752,
+          "slope": -0.4246
+        },
+        "cabbage/200-211-03/rank04/1포기|h1": {
+          "intercept": 0.0059,
+          "n_train": 449,
+          "slope": 0.03
+        },
+        "cabbage/200-211-03/rank04/1포기|h14": {
+          "intercept": 0.0711,
+          "n_train": 269,
+          "slope": 0.0495
+        },
+        "cabbage/200-211-03/rank04/1포기|h28": {
+          "intercept": -0.0001,
+          "n_train": 105,
+          "slope": -0.1615
+        },
+        "cabbage/200-211-03/rank04/1포기|h7": {
+          "intercept": 0.0429,
+          "n_train": 369,
+          "slope": 0.0619
+        },
+        "onion/200-245-00/rank04/1kg|h1": {
+          "intercept": -0.0025,
+          "n_train": 3590,
+          "slope": -0.2263
+        },
+        "onion/200-245-00/rank04/1kg|h14": {
+          "intercept": -0.0092,
+          "n_train": 3549,
+          "slope": -0.5316
+        },
+        "onion/200-245-00/rank04/1kg|h28": {
+          "intercept": -0.0138,
+          "n_train": 3494,
+          "slope": -0.5612
+        },
+        "onion/200-245-00/rank04/1kg|h7": {
+          "intercept": -0.0067,
+          "n_train": 3568,
+          "slope": -0.4543
+        },
+        "radish/200-231-03/rank04/1개|h1": {
+          "intercept": 0.0097,
+          "n_train": 337,
+          "slope": -0.0528
+        },
+        "radish/200-231-03/rank04/1개|h14": {
+          "intercept": 0.0819,
+          "n_train": 169,
+          "slope": 0.142
+        },
+        "radish/200-231-03/rank04/1개|h28": {
+          "intercept": 0.1244,
+          "n_train": 70,
+          "slope": -0.0632
+        },
+        "radish/200-231-03/rank04/1개|h7": {
+          "intercept": 0.0333,
+          "n_train": 257,
+          "slope": -0.0576
+        }
+      },
+      "lag_days": 1,
+      "models": [
+        "persistence",
+        "rolling_mean_28d",
+        "rolling_median_28d",
+        "seasonal_naive_52w",
+        "mean_reversion_fitted"
+      ],
+      "results": {
+        "apple/400-411-05/rank04/10개": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 28053,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 769,
+                  "mae_krw": 851,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.18,
+                  "ties": 0,
+                  "wins": 176
+                },
+                "persistence": {
+                  "mae_krw": 721,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 655,
+                  "mae_krw": 1478,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.05,
+                  "ties": 137,
+                  "wins": 153
+                },
+                "rolling_median_28d": {
+                  "losses": 440,
+                  "mae_krw": 1466,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.03,
+                  "ties": 388,
+                  "wins": 117
+                },
+                "seasonal_naive_52w": {
+                  "losses": 832,
+                  "mae_krw": 3818,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 5.3,
+                  "ties": 21,
+                  "wins": 92
+                }
+              },
+              "n": 945,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2030,
+                "persistence": 2090,
+                "rolling_mean_28d": 2170,
+                "rolling_median_28d": 2630,
+                "seasonal_naive_52w": 2675
+              },
+              "n": 10
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 838,
+                "persistence": 706,
+                "rolling_mean_28d": 1470,
+                "rolling_median_28d": 1454,
+                "seasonal_naive_52w": 3830
+              },
+              "n": 935
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.98,
+                "mae_own_krw": 851,
+                "predicted": 964
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 736,
+                "predicted": 973
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.98,
+                "mae_own_krw": 1479,
+                "predicted": 964
+              },
+              "rolling_median_28d": {
+                "coverage": 0.98,
+                "mae_own_krw": 1462,
+                "predicted": 964
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3826,
+                "predicted": 966
+              }
+            },
+            "targets": 985
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 28604,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 526,
+                  "mae_krw": 1771,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.04,
+                  "ties": 0,
+                  "wins": 317
+                },
+                "persistence": {
+                  "mae_krw": 1699,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 420,
+                  "mae_krw": 1921,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.13,
+                  "ties": 132,
+                  "wins": 291
+                },
+                "rolling_median_28d": {
+                  "losses": 278,
+                  "mae_krw": 2006,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.18,
+                  "ties": 358,
+                  "wins": 207
+                },
+                "seasonal_naive_52w": {
+                  "losses": 619,
+                  "mae_krw": 3612,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.13,
+                  "ties": 14,
+                  "wins": 210
+                }
+              },
+              "n": 843,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2399,
+                "persistence": 2578,
+                "rolling_mean_28d": 2612,
+                "rolling_median_28d": 2601,
+                "seasonal_naive_52w": 2543
+              },
+              "n": 30
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 1748,
+                "persistence": 1666,
+                "rolling_mean_28d": 1895,
+                "rolling_median_28d": 1984,
+                "seasonal_naive_52w": 3652
+              },
+              "n": 813
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.92,
+                "mae_own_krw": 1771,
+                "predicted": 862
+              },
+              "persistence": {
+                "coverage": 0.93,
+                "mae_own_krw": 1732,
+                "predicted": 874
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.92,
+                "mae_own_krw": 2006,
+                "predicted": 868
+              },
+              "rolling_median_28d": {
+                "coverage": 0.92,
+                "mae_own_krw": 2087,
+                "predicted": 868
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3855,
+                "predicted": 921
+              }
+            },
+            "targets": 940
+          },
+          "28": {
+            "common": {
+              "mean_actual_krw": 29248,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 386,
+                  "mae_krw": 2159,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.94,
+                  "ties": 0,
+                  "wins": 366
+                },
+                "persistence": {
+                  "mae_krw": 2304,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 311,
+                  "mae_krw": 2151,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.93,
+                  "ties": 118,
+                  "wins": 323
+                },
+                "rolling_median_28d": {
+                  "losses": 198,
+                  "mae_krw": 2175,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.94,
+                  "ties": 322,
+                  "wins": 232
+                },
+                "seasonal_naive_52w": {
+                  "losses": 495,
+                  "mae_krw": 3508,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.52,
+                  "ties": 11,
+                  "wins": 246
+                }
+              },
+              "n": 752,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 4684,
+                "persistence": 4620,
+                "rolling_mean_28d": 4454,
+                "rolling_median_28d": 4173,
+                "seasonal_naive_52w": 3660
+              },
+              "n": 35
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2036,
+                "persistence": 2191,
+                "rolling_mean_28d": 2039,
+                "rolling_median_28d": 2077,
+                "seasonal_naive_52w": 3501
+              },
+              "n": 717
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.86,
+                "mae_own_krw": 2129,
+                "predicted": 771
+              },
+              "persistence": {
+                "coverage": 0.87,
+                "mae_own_krw": 2305,
+                "predicted": 779
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.87,
+                "mae_own_krw": 2321,
+                "predicted": 783
+              },
+              "rolling_median_28d": {
+                "coverage": 0.87,
+                "mae_own_krw": 2353,
+                "predicted": 783
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3938,
+                "predicted": 876
+              }
+            },
+            "targets": 895
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 28268,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 572,
+                  "mae_krw": 1541,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.02,
+                  "ties": 0,
+                  "wins": 326
+                },
+                "persistence": {
+                  "mae_krw": 1514,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 466,
+                  "mae_krw": 1743,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.15,
+                  "ties": 137,
+                  "wins": 295
+                },
+                "rolling_median_28d": {
+                  "losses": 311,
+                  "mae_krw": 1807,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.19,
+                  "ties": 373,
+                  "wins": 214
+                },
+                "seasonal_naive_52w": {
+                  "losses": 689,
+                  "mae_krw": 3740,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.47,
+                  "ties": 20,
+                  "wins": 189
+                }
+              },
+              "n": 898,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2516,
+                "persistence": 2829,
+                "rolling_mean_28d": 2079,
+                "rolling_median_28d": 2188,
+                "seasonal_naive_52w": 2777
+              },
+              "n": 26
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 1512,
+                "persistence": 1474,
+                "rolling_mean_28d": 1733,
+                "rolling_median_28d": 1796,
+                "seasonal_naive_52w": 3769
+              },
+              "n": 872
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.95,
+                "mae_own_krw": 1545,
+                "predicted": 917
+              },
+              "persistence": {
+                "coverage": 0.96,
+                "mae_own_krw": 1549,
+                "predicted": 929
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.95,
+                "mae_own_krw": 1754,
+                "predicted": 918
+              },
+              "rolling_median_28d": {
+                "coverage": 0.95,
+                "mae_own_krw": 1818,
+                "predicted": 918
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3829,
+                "predicted": 946
+              }
+            },
+            "targets": 965
+          }
+        },
+        "cabbage/200-211-03/rank04/1포기": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 3559,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 103,
+                  "mae_krw": 247,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.07,
+                  "ties": 0,
+                  "wins": 43
+                },
+                "persistence": {
+                  "mae_krw": 230,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 116,
+                  "mae_krw": 694,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 3.01,
+                  "ties": 2,
+                  "wins": 28
+                },
+                "rolling_median_28d": {
+                  "losses": 102,
+                  "mae_krw": 596,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.59,
+                  "ties": 18,
+                  "wins": 26
+                },
+                "seasonal_naive_52w": {
+                  "losses": 127,
+                  "mae_krw": 1120,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 4.86,
+                  "ties": 0,
+                  "wins": 19
+                }
+              },
+              "n": 146,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 24,
+                "persistence": 5,
+                "rolling_mean_28d": 5,
+                "rolling_median_28d": 5,
+                "seasonal_naive_52w": 3005
+              },
+              "n": 2
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 250,
+                "persistence": 233,
+                "rolling_mean_28d": 704,
+                "rolling_median_28d": 604,
+                "seasonal_naive_52w": 1093
+              },
+              "n": 144
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.89,
+                "mae_own_krw": 245,
+                "predicted": 148
+              },
+              "persistence": {
+                "coverage": 0.95,
+                "mae_own_krw": 224,
+                "predicted": 157
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.89,
+                "mae_own_krw": 686,
+                "predicted": 148
+              },
+              "rolling_median_28d": {
+                "coverage": 0.89,
+                "mae_own_krw": 590,
+                "predicted": 148
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.9,
+                "mae_own_krw": 1108,
+                "predicted": 150
+              }
+            },
+            "targets": 166
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 3049,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 41,
+                  "mae_krw": 644,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.23,
+                  "ties": 0,
+                  "wins": 15
+                },
+                "persistence": {
+                  "mae_krw": 522,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 43,
+                  "mae_krw": 975,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.87,
+                  "ties": 1,
+                  "wins": 12
+                },
+                "rolling_median_28d": {
+                  "losses": 38,
+                  "mae_krw": 1026,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.97,
+                  "ties": 7,
+                  "wins": 11
+                },
+                "seasonal_naive_52w": {
+                  "losses": 42,
+                  "mae_krw": 1268,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.43,
+                  "ties": 0,
+                  "wins": 14
+                }
+              },
+              "n": 56,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2618,
+                "persistence": 2250,
+                "rolling_mean_28d": 2250,
+                "rolling_median_28d": 2250,
+                "seasonal_naive_52w": 750
+              },
+              "n": 1
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 608,
+                "persistence": 490,
+                "rolling_mean_28d": 952,
+                "rolling_median_28d": 1004,
+                "seasonal_naive_52w": 1278
+              },
+              "n": 55
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.46,
+                "mae_own_krw": 644,
+                "predicted": 56
+              },
+              "persistence": {
+                "coverage": 0.55,
+                "mae_own_krw": 646,
+                "predicted": 66
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.46,
+                "mae_own_krw": 975,
+                "predicted": 56
+              },
+              "rolling_median_28d": {
+                "coverage": 0.46,
+                "mae_own_krw": 1026,
+                "predicted": 56
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.87,
+                "mae_own_krw": 1177,
+                "predicted": 105
+              }
+            },
+            "targets": 121
+          },
+          "28": {
+            "common": {
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "persistence": {
+                  "mae_krw": null,
+                  "rel_mae_vs_persistence": null
+                },
+                "rolling_mean_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "rolling_median_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "seasonal_naive_52w": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                }
+              },
+              "n": 0,
+              "regions": 0
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "persistence": {
+                "coverage": 0.05,
+                "mae_own_krw": 1602,
+                "predicted": 6
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "rolling_median_28d": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.86,
+                "mae_own_krw": 1246,
+                "predicted": 95
+              }
+            },
+            "targets": 111
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 3381,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 76,
+                  "mae_krw": 497,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.23,
+                  "ties": 0,
+                  "wins": 30
+                },
+                "persistence": {
+                  "mae_krw": 405,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 84,
+                  "mae_krw": 846,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.09,
+                  "ties": 1,
+                  "wins": 21
+                },
+                "rolling_median_28d": {
+                  "losses": 71,
+                  "mae_krw": 780,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.93,
+                  "ties": 14,
+                  "wins": 21
+                },
+                "seasonal_naive_52w": {
+                  "losses": 84,
+                  "mae_krw": 1109,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.74,
+                  "ties": 0,
+                  "wins": 22
+                }
+              },
+              "n": 106,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2254,
+                "persistence": 2035,
+                "rolling_mean_28d": 2035,
+                "rolling_median_28d": 2035,
+                "seasonal_naive_52w": 965
+              },
+              "n": 1
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 480,
+                "persistence": 389,
+                "rolling_mean_28d": 835,
+                "rolling_median_28d": 768,
+                "seasonal_naive_52w": 1111
+              },
+              "n": 105
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.73,
+                "mae_own_krw": 497,
+                "predicted": 106
+              },
+              "persistence": {
+                "coverage": 0.79,
+                "mae_own_krw": 488,
+                "predicted": 116
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.73,
+                "mae_own_krw": 846,
+                "predicted": 106
+              },
+              "rolling_median_28d": {
+                "coverage": 0.73,
+                "mae_own_krw": 780,
+                "predicted": 106
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.89,
+                "mae_own_krw": 1119,
+                "predicted": 130
+              }
+            },
+            "targets": 146
+          }
+        },
+        "onion/200-245-00/rank04/1kg": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 2101,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 895,
+                  "mae_krw": 112,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.17,
+                  "ties": 0,
+                  "wins": 279
+                },
+                "persistence": {
+                  "mae_krw": 95,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 892,
+                  "mae_krw": 180,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.89,
+                  "ties": 54,
+                  "wins": 228
+                },
+                "rolling_median_28d": {
+                  "losses": 671,
+                  "mae_krw": 180,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.89,
+                  "ties": 324,
+                  "wins": 179
+                },
+                "seasonal_naive_52w": {
+                  "losses": 1012,
+                  "mae_krw": 461,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 4.84,
+                  "ties": 17,
+                  "wins": 145
+                }
+              },
+              "n": 1174,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 363,
+                "persistence": 366,
+                "rolling_mean_28d": 375,
+                "rolling_median_28d": 326,
+                "seasonal_naive_52w": 1054
+              },
+              "n": 8
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 110,
+                "persistence": 94,
+                "rolling_mean_28d": 179,
+                "rolling_median_28d": 179,
+                "seasonal_naive_52w": 457
+              },
+              "n": 1166
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 1.0,
+                "mae_own_krw": 111,
+                "predicted": 1182
+              },
+              "persistence": {
+                "coverage": 1.0,
+                "mae_own_krw": 95,
+                "predicted": 1182
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 183,
+                "predicted": 1186
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 184,
+                "predicted": 1186
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 462,
+                "predicted": 1178
+              }
+            },
+            "targets": 1186
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 2102,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 592,
+                  "mae_krw": 223,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.97,
+                  "ties": 0,
+                  "wins": 533
+                },
+                "persistence": {
+                  "mae_krw": 230,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 578,
+                  "mae_krw": 234,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 1.02,
+                  "ties": 49,
+                  "wins": 498
+                },
+                "rolling_median_28d": {
+                  "losses": 440,
+                  "mae_krw": 239,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.04,
+                  "ties": 309,
+                  "wins": 376
+                },
+                "seasonal_naive_52w": {
+                  "losses": 805,
+                  "mae_krw": 471,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.05,
+                  "ties": 6,
+                  "wins": 314
+                }
+              },
+              "n": 1125,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 686,
+                "persistence": 746,
+                "rolling_mean_28d": 669,
+                "rolling_median_28d": 597,
+                "seasonal_naive_52w": 976
+              },
+              "n": 28
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 211,
+                "persistence": 217,
+                "rolling_mean_28d": 222,
+                "rolling_median_28d": 230,
+                "seasonal_naive_52w": 458
+              },
+              "n": 1097
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 223,
+                "predicted": 1133
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 230,
+                "predicted": 1133
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 239,
+                "predicted": 1141
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 245,
+                "predicted": 1141
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 470,
+                "predicted": 1133
+              }
+            },
+            "targets": 1141
+          },
+          "28": {
+            "common": {
+              "mean_actual_krw": 2112,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 564,
+                  "mae_krw": 265,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.98,
+                  "ties": 0,
+                  "wins": 517
+                },
+                "persistence": {
+                  "mae_krw": 271,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 514,
+                  "mae_krw": 267,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.99,
+                  "ties": 53,
+                  "wins": 514
+                },
+                "rolling_median_28d": {
+                  "losses": 381,
+                  "mae_krw": 270,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 1.0,
+                  "ties": 308,
+                  "wins": 392
+                },
+                "seasonal_naive_52w": {
+                  "losses": 739,
+                  "mae_krw": 476,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.76,
+                  "ties": 9,
+                  "wins": 333
+                }
+              },
+              "n": 1081,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 766,
+                "persistence": 861,
+                "rolling_mean_28d": 749,
+                "rolling_median_28d": 708,
+                "seasonal_naive_52w": 665
+              },
+              "n": 40
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 246,
+                "persistence": 248,
+                "rolling_mean_28d": 248,
+                "rolling_median_28d": 253,
+                "seasonal_naive_52w": 469
+              },
+              "n": 1041
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 265,
+                "predicted": 1089
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 271,
+                "predicted": 1089
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 274,
+                "predicted": 1096
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 276,
+                "predicted": 1096
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 475,
+                "predicted": 1088
+              }
+            },
+            "targets": 1096
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 2104,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 657,
+                  "mae_krw": 191,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 1.0,
+                  "ties": 0,
+                  "wins": 494
+                },
+                "persistence": {
+                  "mae_krw": 191,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 651,
+                  "mae_krw": 206,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.08,
+                  "ties": 49,
+                  "wins": 451
+                },
+                "rolling_median_28d": {
+                  "losses": 492,
+                  "mae_krw": 209,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.09,
+                  "ties": 320,
+                  "wins": 339
+                },
+                "seasonal_naive_52w": {
+                  "losses": 861,
+                  "mae_krw": 465,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.44,
+                  "ties": 17,
+                  "wins": 273
+                }
+              },
+              "n": 1151,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 438,
+                "persistence": 464,
+                "rolling_mean_28d": 432,
+                "rolling_median_28d": 362,
+                "seasonal_naive_52w": 1108
+              },
+              "n": 22
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 186,
+                "persistence": 185,
+                "rolling_mean_28d": 202,
+                "rolling_median_28d": 206,
+                "seasonal_naive_52w": 452
+              },
+              "n": 1129
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 191,
+                "predicted": 1159
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 191,
+                "predicted": 1159
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 214,
+                "predicted": 1166
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 216,
+                "predicted": 1166
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 465,
+                "predicted": 1158
+              }
+            },
+            "targets": 1166
+          }
+        },
+        "radish/200-231-03/rank04/1개": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 2086,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 120,
+                  "mae_krw": 67,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.25,
+                  "ties": 0,
+                  "wins": 19
+                },
+                "persistence": {
+                  "mae_krw": 54,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 116,
+                  "mae_krw": 227,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 4.24,
+                  "ties": 7,
+                  "wins": 16
+                },
+                "rolling_median_28d": {
+                  "losses": 74,
+                  "mae_krw": 192,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 3.59,
+                  "ties": 54,
+                  "wins": 11
+                },
+                "seasonal_naive_52w": {
+                  "losses": 129,
+                  "mae_krw": 707,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 13.2,
+                  "ties": 1,
+                  "wins": 9
+                }
+              },
+              "n": 139,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 44,
+                "persistence": 60,
+                "rolling_mean_28d": 200,
+                "rolling_median_28d": 138,
+                "seasonal_naive_52w": 1000
+              },
+              "n": 2
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 67,
+                "persistence": 53,
+                "rolling_mean_28d": 228,
+                "rolling_median_28d": 193,
+                "seasonal_naive_52w": 703
+              },
+              "n": 137
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.9,
+                "mae_own_krw": 74,
+                "predicted": 159
+              },
+              "persistence": {
+                "coverage": 0.95,
+                "mae_own_krw": 61,
+                "predicted": 167
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.9,
+                "mae_own_krw": 242,
+                "predicted": 159
+              },
+              "rolling_median_28d": {
+                "coverage": 0.9,
+                "mae_own_krw": 215,
+                "predicted": 159
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.81,
+                "mae_own_krw": 715,
+                "predicted": 143
+              }
+            },
+            "targets": 176
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 2040,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 29,
+                  "mae_krw": 222,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.33,
+                  "ties": 0,
+                  "wins": 25
+                },
+                "persistence": {
+                  "mae_krw": 167,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 29,
+                  "mae_krw": 272,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.63,
+                  "ties": 12,
+                  "wins": 13
+                },
+                "rolling_median_28d": {
+                  "losses": 20,
+                  "mae_krw": 281,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.68,
+                  "ties": 28,
+                  "wins": 6
+                },
+                "seasonal_naive_52w": {
+                  "losses": 46,
+                  "mae_krw": 705,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 4.23,
+                  "ties": 0,
+                  "wins": 8
+                }
+              },
+              "n": 54,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 509,
+                "persistence": 254,
+                "rolling_mean_28d": 385,
+                "rolling_median_28d": 366,
+                "seasonal_naive_52w": 690
+              },
+              "n": 7
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 179,
+                "persistence": 154,
+                "rolling_mean_28d": 255,
+                "rolling_median_28d": 268,
+                "seasonal_naive_52w": 707
+              },
+              "n": 47
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.5,
+                "mae_own_krw": 354,
+                "predicted": 66
+              },
+              "persistence": {
+                "coverage": 0.58,
+                "mae_own_krw": 256,
+                "predicted": 76
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.5,
+                "mae_own_krw": 294,
+                "predicted": 66
+              },
+              "rolling_median_28d": {
+                "coverage": 0.5,
+                "mae_own_krw": 327,
+                "predicted": 66
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.75,
+                "mae_own_krw": 559,
+                "predicted": 98
+              }
+            },
+            "targets": 131
+          },
+          "28": {
+            "common": {
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "persistence": {
+                  "mae_krw": null,
+                  "rel_mae_vs_persistence": null
+                },
+                "rolling_mean_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "rolling_median_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "seasonal_naive_52w": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                }
+              },
+              "n": 0,
+              "regions": 0
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.03,
+                "mae_own_krw": 1191,
+                "predicted": 3
+              },
+              "persistence": {
+                "coverage": 0.07,
+                "mae_own_krw": 621,
+                "predicted": 7
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.03,
+                "mae_own_krw": 350,
+                "predicted": 3
+              },
+              "rolling_median_28d": {
+                "coverage": 0.03,
+                "mae_own_krw": 215,
+                "predicted": 3
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.77,
+                "mae_own_krw": 430,
+                "predicted": 81
+              }
+            },
+            "targets": 105
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 2072,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 73,
+                  "mae_krw": 152,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.26,
+                  "ties": 0,
+                  "wins": 31
+                },
+                "persistence": {
+                  "mae_krw": 121,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 64,
+                  "mae_krw": 256,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.12,
+                  "ties": 12,
+                  "wins": 28
+                },
+                "rolling_median_28d": {
+                  "losses": 47,
+                  "mae_krw": 246,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.04,
+                  "ties": 43,
+                  "wins": 14
+                },
+                "seasonal_naive_52w": {
+                  "losses": 89,
+                  "mae_krw": 717,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 5.93,
+                  "ties": 0,
+                  "wins": 15
+                }
+              },
+              "n": 104,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 282,
+                "persistence": 223,
+                "rolling_mean_28d": 340,
+                "rolling_median_28d": 346,
+                "seasonal_naive_52w": 788
+              },
+              "n": 7
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 143,
+                "persistence": 113,
+                "rolling_mean_28d": 250,
+                "rolling_median_28d": 239,
+                "seasonal_naive_52w": 711
+              },
+              "n": 97
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.74,
+                "mae_own_krw": 195,
+                "predicted": 116
+              },
+              "persistence": {
+                "coverage": 0.81,
+                "mae_own_krw": 165,
+                "predicted": 126
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.74,
+                "mae_own_krw": 279,
+                "predicted": 116
+              },
+              "rolling_median_28d": {
+                "coverage": 0.74,
+                "mae_own_krw": 275,
+                "predicted": 116
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.79,
+                "mae_own_krw": 681,
+                "predicted": 123
+              }
+            },
+            "targets": 156
+          }
+        }
+      },
+      "summary_groups_better_than_persistence": {
+        "1": {
+          "mean_reversion_fitted": "0/4",
+          "rolling_mean_28d": "0/4",
+          "rolling_median_28d": "0/4",
+          "seasonal_naive_52w": "0/4"
+        },
+        "14": {
+          "mean_reversion_fitted": "1/4",
+          "rolling_mean_28d": "0/4",
+          "rolling_median_28d": "0/4",
+          "seasonal_naive_52w": "0/4"
+        },
+        "28": {
+          "mean_reversion_fitted": "2/2",
+          "rolling_mean_28d": "2/2",
+          "rolling_median_28d": "1/2",
+          "seasonal_naive_52w": "0/2"
+        },
+        "7": {
+          "mean_reversion_fitted": "0/4",
+          "rolling_mean_28d": "0/4",
+          "rolling_median_28d": "0/4",
+          "seasonal_naive_52w": "0/4"
+        }
+      },
+      "test_start": "2025-11-30",
+      "test_tasks": 9486,
+      "train_targets": 29928
+    },
+    {
+      "fit_label_cutoff": "2025-11-27",
+      "fitted_mean_reversion": {
+        "apple/400-411-05/rank04/10개|h1": {
+          "intercept": 0.0029,
+          "n_train": 2809,
+          "slope": -0.2214
+        },
+        "apple/400-411-05/rank04/10개|h14": {
+          "intercept": 0.0123,
+          "n_train": 2624,
+          "slope": -0.5063
+        },
+        "apple/400-411-05/rank04/10개|h28": {
+          "intercept": 0.0227,
+          "n_train": 2435,
+          "slope": -0.5778
+        },
+        "apple/400-411-05/rank04/10개|h7": {
+          "intercept": 0.0071,
+          "n_train": 2724,
+          "slope": -0.421
+        },
+        "cabbage/200-211-03/rank04/1포기|h1": {
+          "intercept": 0.0147,
+          "n_train": 414,
+          "slope": -0.0532
+        },
+        "cabbage/200-211-03/rank04/1포기|h14": {
+          "intercept": 0.0744,
+          "n_train": 230,
+          "slope": 0.143
+        },
+        "cabbage/200-211-03/rank04/1포기|h28": {
+          "intercept": -0.0473,
+          "n_train": 86,
+          "slope": -0.3201
+        },
+        "cabbage/200-211-03/rank04/1포기|h7": {
+          "intercept": 0.0503,
+          "n_train": 329,
+          "slope": 0.0292
+        },
+        "onion/200-245-00/rank04/1kg|h1": {
+          "intercept": 0.0009,
+          "n_train": 3572,
+          "slope": -0.2548
+        },
+        "onion/200-245-00/rank04/1kg|h14": {
+          "intercept": -0.0072,
+          "n_train": 3531,
+          "slope": -0.5146
+        },
+        "onion/200-245-00/rank04/1kg|h28": {
+          "intercept": -0.0119,
+          "n_train": 3474,
+          "slope": -0.561
+        },
+        "onion/200-245-00/rank04/1kg|h7": {
+          "intercept": -0.0054,
+          "n_train": 3549,
+          "slope": -0.4951
+        },
+        "radish/200-231-03/rank04/1개|h1": {
+          "intercept": 0.0142,
+          "n_train": 301,
+          "slope": -0.137
+        },
+        "radish/200-231-03/rank04/1개|h14": {
+          "intercept": 0.1026,
+          "n_train": 147,
+          "slope": 0.1094
+        },
+        "radish/200-231-03/rank04/1개|h28": {
+          "intercept": 0.14,
+          "n_train": 59,
+          "slope": -0.0028
+        },
+        "radish/200-231-03/rank04/1개|h7": {
+          "intercept": 0.0384,
+          "n_train": 220,
+          "slope": -0.13
+        }
+      },
+      "lag_days": 3,
+      "models": [
+        "persistence",
+        "rolling_mean_28d",
+        "rolling_median_28d",
+        "seasonal_naive_52w",
+        "mean_reversion_fitted"
+      ],
+      "results": {
+        "apple/400-411-05/rank04/10개": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 28097,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 739,
+                  "mae_krw": 970,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.16,
+                  "ties": 0,
+                  "wins": 200
+                },
+                "persistence": {
+                  "mae_krw": 839,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 623,
+                  "mae_krw": 1561,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.86,
+                  "ties": 139,
+                  "wins": 177
+                },
+                "rolling_median_28d": {
+                  "losses": 424,
+                  "mae_krw": 1551,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.85,
+                  "ties": 379,
+                  "wins": 136
+                },
+                "seasonal_naive_52w": {
+                  "losses": 813,
+                  "mae_krw": 3802,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 4.53,
+                  "ties": 23,
+                  "wins": 103
+                }
+              },
+              "n": 939,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2075,
+                "persistence": 2085,
+                "rolling_mean_28d": 2371,
+                "rolling_median_28d": 2693,
+                "seasonal_naive_52w": 2559
+              },
+              "n": 17
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 950,
+                "persistence": 816,
+                "rolling_mean_28d": 1546,
+                "rolling_median_28d": 1529,
+                "seasonal_naive_52w": 3825
+              },
+              "n": 922
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.97,
+                "mae_own_krw": 976,
+                "predicted": 958
+              },
+              "persistence": {
+                "coverage": 0.98,
+                "mae_own_krw": 867,
+                "predicted": 966
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.97,
+                "mae_own_krw": 1560,
+                "predicted": 958
+              },
+              "rolling_median_28d": {
+                "coverage": 0.97,
+                "mae_own_krw": 1547,
+                "predicted": 958
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3826,
+                "predicted": 966
+              }
+            },
+            "targets": 985
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 28657,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 523,
+                  "mae_krw": 1814,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.04,
+                  "ties": 0,
+                  "wins": 315
+                },
+                "persistence": {
+                  "mae_krw": 1749,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 412,
+                  "mae_krw": 1959,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.12,
+                  "ties": 122,
+                  "wins": 304
+                },
+                "rolling_median_28d": {
+                  "losses": 277,
+                  "mae_krw": 2048,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.17,
+                  "ties": 341,
+                  "wins": 220
+                },
+                "seasonal_naive_52w": {
+                  "losses": 620,
+                  "mae_krw": 3584,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.05,
+                  "ties": 8,
+                  "wins": 210
+                }
+              },
+              "n": 838,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2331,
+                "persistence": 2473,
+                "rolling_mean_28d": 2624,
+                "rolling_median_28d": 2569,
+                "seasonal_naive_52w": 2573
+              },
+              "n": 31
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 1794,
+                "persistence": 1722,
+                "rolling_mean_28d": 1933,
+                "rolling_median_28d": 2028,
+                "seasonal_naive_52w": 3623
+              },
+              "n": 807
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.91,
+                "mae_own_krw": 1806,
+                "predicted": 857
+              },
+              "persistence": {
+                "coverage": 0.92,
+                "mae_own_krw": 1764,
+                "predicted": 863
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.92,
+                "mae_own_krw": 2073,
+                "predicted": 865
+              },
+              "rolling_median_28d": {
+                "coverage": 0.92,
+                "mae_own_krw": 2161,
+                "predicted": 865
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3855,
+                "predicted": 921
+              }
+            },
+            "targets": 940
+          },
+          "28": {
+            "common": {
+              "mean_actual_krw": 29239,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 383,
+                  "mae_krw": 2177,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.92,
+                  "ties": 0,
+                  "wins": 369
+                },
+                "persistence": {
+                  "mae_krw": 2354,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 311,
+                  "mae_krw": 2174,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.92,
+                  "ties": 107,
+                  "wins": 334
+                },
+                "rolling_median_28d": {
+                  "losses": 199,
+                  "mae_krw": 2209,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.94,
+                  "ties": 304,
+                  "wins": 249
+                },
+                "seasonal_naive_52w": {
+                  "losses": 495,
+                  "mae_krw": 3517,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.49,
+                  "ties": 11,
+                  "wins": 246
+                }
+              },
+              "n": 752,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 4982,
+                "persistence": 4888,
+                "rolling_mean_28d": 4751,
+                "rolling_median_28d": 4434,
+                "seasonal_naive_52w": 4142
+              },
+              "n": 38
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2028,
+                "persistence": 2219,
+                "rolling_mean_28d": 2037,
+                "rolling_median_28d": 2090,
+                "seasonal_naive_52w": 3484
+              },
+              "n": 714
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.86,
+                "mae_own_krw": 2147,
+                "predicted": 771
+              },
+              "persistence": {
+                "coverage": 0.86,
+                "mae_own_krw": 2324,
+                "predicted": 772
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.88,
+                "mae_own_krw": 2348,
+                "predicted": 784
+              },
+              "rolling_median_28d": {
+                "coverage": 0.88,
+                "mae_own_krw": 2389,
+                "predicted": 784
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3938,
+                "predicted": 876
+              }
+            },
+            "targets": 895
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 28314,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 561,
+                  "mae_krw": 1635,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.02,
+                  "ties": 0,
+                  "wins": 332
+                },
+                "persistence": {
+                  "mae_krw": 1607,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 448,
+                  "mae_krw": 1810,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.13,
+                  "ties": 128,
+                  "wins": 317
+                },
+                "rolling_median_28d": {
+                  "losses": 302,
+                  "mae_krw": 1872,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.16,
+                  "ties": 363,
+                  "wins": 228
+                },
+                "seasonal_naive_52w": {
+                  "losses": 682,
+                  "mae_krw": 3718,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.31,
+                  "ties": 16,
+                  "wins": 195
+                }
+              },
+              "n": 893,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2419,
+                "persistence": 2692,
+                "rolling_mean_28d": 2104,
+                "rolling_median_28d": 2131,
+                "seasonal_naive_52w": 2639
+              },
+              "n": 32
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 1606,
+                "persistence": 1567,
+                "rolling_mean_28d": 1799,
+                "rolling_median_28d": 1863,
+                "seasonal_naive_52w": 3758
+              },
+              "n": 861
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.95,
+                "mae_own_krw": 1639,
+                "predicted": 912
+              },
+              "persistence": {
+                "coverage": 0.95,
+                "mae_own_krw": 1628,
+                "predicted": 918
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.95,
+                "mae_own_krw": 1850,
+                "predicted": 915
+              },
+              "rolling_median_28d": {
+                "coverage": 0.95,
+                "mae_own_krw": 1913,
+                "predicted": 915
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.98,
+                "mae_own_krw": 3829,
+                "predicted": 946
+              }
+            },
+            "targets": 965
+          }
+        },
+        "cabbage/200-211-03/rank04/1포기": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 3579,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 89,
+                  "mae_krw": 301,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.06,
+                  "ties": 0,
+                  "wins": 51
+                },
+                "persistence": {
+                  "mae_krw": 284,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 112,
+                  "mae_krw": 757,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.66,
+                  "ties": 3,
+                  "wins": 25
+                },
+                "rolling_median_28d": {
+                  "losses": 94,
+                  "mae_krw": 640,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.25,
+                  "ties": 22,
+                  "wins": 24
+                },
+                "seasonal_naive_52w": {
+                  "losses": 120,
+                  "mae_krw": 1120,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 3.94,
+                  "ties": 0,
+                  "wins": 20
+                }
+              },
+              "n": 140,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 806,
+                "persistence": 735,
+                "rolling_mean_28d": 735,
+                "rolling_median_28d": 735,
+                "seasonal_naive_52w": 2268
+              },
+              "n": 3
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 290,
+                "persistence": 275,
+                "rolling_mean_28d": 758,
+                "rolling_median_28d": 638,
+                "seasonal_naive_52w": 1095
+              },
+              "n": 137
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.84,
+                "mae_own_krw": 301,
+                "predicted": 140
+              },
+              "persistence": {
+                "coverage": 0.93,
+                "mae_own_krw": 300,
+                "predicted": 154
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.84,
+                "mae_own_krw": 757,
+                "predicted": 140
+              },
+              "rolling_median_28d": {
+                "coverage": 0.84,
+                "mae_own_krw": 640,
+                "predicted": 140
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.9,
+                "mae_own_krw": 1108,
+                "predicted": 150
+              }
+            },
+            "targets": 166
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 3085,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 43,
+                  "mae_krw": 773,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.28,
+                  "ties": 0,
+                  "wins": 7
+                },
+                "persistence": {
+                  "mae_krw": 604,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 35,
+                  "mae_krw": 1052,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.74,
+                  "ties": 3,
+                  "wins": 12
+                },
+                "rolling_median_28d": {
+                  "losses": 33,
+                  "mae_krw": 1095,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.81,
+                  "ties": 8,
+                  "wins": 9
+                },
+                "seasonal_naive_52w": {
+                  "losses": 36,
+                  "mae_krw": 1298,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.15,
+                  "ties": 0,
+                  "wins": 14
+                }
+              },
+              "n": 50,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2635,
+                "persistence": 2250,
+                "rolling_mean_28d": 2250,
+                "rolling_median_28d": 2250,
+                "seasonal_naive_52w": 973
+              },
+              "n": 3
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 655,
+                "persistence": 499,
+                "rolling_mean_28d": 976,
+                "rolling_median_28d": 1021,
+                "seasonal_naive_52w": 1318
+              },
+              "n": 47
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.41,
+                "mae_own_krw": 773,
+                "predicted": 50
+              },
+              "persistence": {
+                "coverage": 0.5,
+                "mae_own_krw": 616,
+                "predicted": 60
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.41,
+                "mae_own_krw": 1052,
+                "predicted": 50
+              },
+              "rolling_median_28d": {
+                "coverage": 0.41,
+                "mae_own_krw": 1095,
+                "predicted": 50
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.87,
+                "mae_own_krw": 1177,
+                "predicted": 105
+              }
+            },
+            "targets": 121
+          },
+          "28": {
+            "common": {
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "persistence": {
+                  "mae_krw": null,
+                  "rel_mae_vs_persistence": null
+                },
+                "rolling_mean_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "rolling_median_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "seasonal_naive_52w": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                }
+              },
+              "n": 0,
+              "regions": 0
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "persistence": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "rolling_median_28d": {
+                "coverage": 0.0,
+                "mae_own_krw": null,
+                "predicted": 0
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.86,
+                "mae_own_krw": 1246,
+                "predicted": 95
+              }
+            },
+            "targets": 111
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 3418,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 71,
+                  "mae_krw": 561,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.21,
+                  "ties": 0,
+                  "wins": 29
+                },
+                "persistence": {
+                  "mae_krw": 464,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 74,
+                  "mae_krw": 916,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.98,
+                  "ties": 3,
+                  "wins": 23
+                },
+                "rolling_median_28d": {
+                  "losses": 62,
+                  "mae_krw": 867,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.87,
+                  "ties": 14,
+                  "wins": 24
+                },
+                "seasonal_naive_52w": {
+                  "losses": 78,
+                  "mae_krw": 1100,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.37,
+                  "ties": 0,
+                  "wins": 22
+                }
+              },
+              "n": 100,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 2293,
+                "persistence": 2035,
+                "rolling_mean_28d": 2035,
+                "rolling_median_28d": 2035,
+                "seasonal_naive_52w": 965
+              },
+              "n": 3
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 507,
+                "persistence": 415,
+                "rolling_mean_28d": 881,
+                "rolling_median_28d": 831,
+                "seasonal_naive_52w": 1104
+              },
+              "n": 97
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.68,
+                "mae_own_krw": 561,
+                "predicted": 100
+              },
+              "persistence": {
+                "coverage": 0.75,
+                "mae_own_krw": 481,
+                "predicted": 110
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.68,
+                "mae_own_krw": 916,
+                "predicted": 100
+              },
+              "rolling_median_28d": {
+                "coverage": 0.68,
+                "mae_own_krw": 867,
+                "predicted": 100
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.89,
+                "mae_own_krw": 1119,
+                "predicted": 130
+              }
+            },
+            "targets": 146
+          }
+        },
+        "onion/200-245-00/rank04/1kg": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 2102,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 831,
+                  "mae_krw": 126,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.11,
+                  "ties": 0,
+                  "wins": 341
+                },
+                "persistence": {
+                  "mae_krw": 114,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 852,
+                  "mae_krw": 186,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.63,
+                  "ties": 54,
+                  "wins": 266
+                },
+                "rolling_median_28d": {
+                  "losses": 649,
+                  "mae_krw": 185,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.63,
+                  "ties": 309,
+                  "wins": 214
+                },
+                "seasonal_naive_52w": {
+                  "losses": 981,
+                  "mae_krw": 462,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 4.06,
+                  "ties": 22,
+                  "wins": 169
+                }
+              },
+              "n": 1172,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 438,
+                "persistence": 444,
+                "rolling_mean_28d": 425,
+                "rolling_median_28d": 376,
+                "seasonal_naive_52w": 1066
+              },
+              "n": 14
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 122,
+                "persistence": 110,
+                "rolling_mean_28d": 183,
+                "rolling_median_28d": 183,
+                "seasonal_naive_52w": 455
+              },
+              "n": 1158
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 125,
+                "predicted": 1180
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 113,
+                "predicted": 1180
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 192,
+                "predicted": 1186
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 192,
+                "predicted": 1186
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 462,
+                "predicted": 1178
+              }
+            },
+            "targets": 1186
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 2103,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 579,
+                  "mae_krw": 225,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.97,
+                  "ties": 0,
+                  "wins": 545
+                },
+                "persistence": {
+                  "mae_krw": 231,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 575,
+                  "mae_krw": 237,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 1.03,
+                  "ties": 50,
+                  "wins": 499
+                },
+                "rolling_median_28d": {
+                  "losses": 432,
+                  "mae_krw": 242,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.05,
+                  "ties": 299,
+                  "wins": 393
+                },
+                "seasonal_naive_52w": {
+                  "losses": 807,
+                  "mae_krw": 471,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.04,
+                  "ties": 8,
+                  "wins": 309
+                }
+              },
+              "n": 1124,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 701,
+                "persistence": 751,
+                "rolling_mean_28d": 681,
+                "rolling_median_28d": 614,
+                "seasonal_naive_52w": 909
+              },
+              "n": 28
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 213,
+                "persistence": 218,
+                "rolling_mean_28d": 226,
+                "rolling_median_28d": 232,
+                "seasonal_naive_52w": 460
+              },
+              "n": 1096
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 224,
+                "predicted": 1132
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 231,
+                "predicted": 1132
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 244,
+                "predicted": 1141
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 249,
+                "predicted": 1141
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 470,
+                "predicted": 1133
+              }
+            },
+            "targets": 1141
+          },
+          "28": {
+            "common": {
+              "mean_actual_krw": 2111,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 549,
+                  "mae_krw": 273,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.97,
+                  "ties": 0,
+                  "wins": 530
+                },
+                "persistence": {
+                  "mae_krw": 282,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 498,
+                  "mae_krw": 272,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.96,
+                  "ties": 55,
+                  "wins": 526
+                },
+                "rolling_median_28d": {
+                  "losses": 366,
+                  "mae_krw": 269,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.95,
+                  "ties": 302,
+                  "wins": 411
+                },
+                "seasonal_naive_52w": {
+                  "losses": 729,
+                  "mae_krw": 476,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.69,
+                  "ties": 13,
+                  "wins": 337
+                }
+              },
+              "n": 1079,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 777,
+                "persistence": 861,
+                "rolling_mean_28d": 761,
+                "rolling_median_28d": 724,
+                "seasonal_naive_52w": 634
+              },
+              "n": 42
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 252,
+                "persistence": 259,
+                "rolling_mean_28d": 253,
+                "rolling_median_28d": 251,
+                "seasonal_naive_52w": 470
+              },
+              "n": 1037
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 272,
+                "predicted": 1087
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 282,
+                "predicted": 1087
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 279,
+                "predicted": 1096
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 276,
+                "predicted": 1096
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 475,
+                "predicted": 1088
+              }
+            },
+            "targets": 1096
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 2104,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 633,
+                  "mae_krw": 199,
+                  "regions_better": 3,
+                  "rel_mae_vs_persistence": 0.99,
+                  "ties": 0,
+                  "wins": 515
+                },
+                "persistence": {
+                  "mae_krw": 200,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 627,
+                  "mae_krw": 213,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.06,
+                  "ties": 51,
+                  "wins": 470
+                },
+                "rolling_median_28d": {
+                  "losses": 485,
+                  "mae_krw": 212,
+                  "regions_better": 2,
+                  "rel_mae_vs_persistence": 1.06,
+                  "ties": 310,
+                  "wins": 353
+                },
+                "seasonal_naive_52w": {
+                  "losses": 843,
+                  "mae_krw": 465,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.32,
+                  "ties": 12,
+                  "wins": 293
+                }
+              },
+              "n": 1148,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 451,
+                "persistence": 488,
+                "rolling_mean_28d": 438,
+                "rolling_median_28d": 366,
+                "seasonal_naive_52w": 1121
+              },
+              "n": 26
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 193,
+                "persistence": 194,
+                "rolling_mean_28d": 208,
+                "rolling_median_28d": 209,
+                "seasonal_naive_52w": 450
+              },
+              "n": 1122
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.99,
+                "mae_own_krw": 199,
+                "predicted": 1156
+              },
+              "persistence": {
+                "coverage": 0.99,
+                "mae_own_krw": 201,
+                "predicted": 1156
+              },
+              "rolling_mean_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 222,
+                "predicted": 1166
+              },
+              "rolling_median_28d": {
+                "coverage": 1.0,
+                "mae_own_krw": 222,
+                "predicted": 1166
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.99,
+                "mae_own_krw": 465,
+                "predicted": 1158
+              }
+            },
+            "targets": 1166
+          }
+        },
+        "radish/200-231-03/rank04/1개": {
+          "1": {
+            "common": {
+              "mean_actual_krw": 2093,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 106,
+                  "mae_krw": 94,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.33,
+                  "ties": 0,
+                  "wins": 29
+                },
+                "persistence": {
+                  "mae_krw": 71,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 103,
+                  "mae_krw": 248,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 3.49,
+                  "ties": 7,
+                  "wins": 25
+                },
+                "rolling_median_28d": {
+                  "losses": 70,
+                  "mae_krw": 220,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 3.1,
+                  "ties": 50,
+                  "wins": 15
+                },
+                "seasonal_naive_52w": {
+                  "losses": 122,
+                  "mae_krw": 712,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 10.03,
+                  "ties": 0,
+                  "wins": 13
+                }
+              },
+              "n": 135,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 51,
+                "persistence": 60,
+                "rolling_mean_28d": 240,
+                "rolling_median_28d": 272,
+                "seasonal_naive_52w": 1000
+              },
+              "n": 3
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 95,
+                "persistence": 71,
+                "rolling_mean_28d": 248,
+                "rolling_median_28d": 219,
+                "seasonal_naive_52w": 705
+              },
+              "n": 132
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.86,
+                "mae_own_krw": 108,
+                "predicted": 152
+              },
+              "persistence": {
+                "coverage": 0.93,
+                "mae_own_krw": 80,
+                "predicted": 163
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.86,
+                "mae_own_krw": 266,
+                "predicted": 152
+              },
+              "rolling_median_28d": {
+                "coverage": 0.86,
+                "mae_own_krw": 244,
+                "predicted": 152
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.81,
+                "mae_own_krw": 715,
+                "predicted": 143
+              }
+            },
+            "targets": 176
+          },
+          "14": {
+            "common": {
+              "mean_actual_krw": 2065,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 28,
+                  "mae_krw": 232,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.27,
+                  "ties": 0,
+                  "wins": 22
+                },
+                "persistence": {
+                  "mae_krw": 183,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 28,
+                  "mae_krw": 305,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.67,
+                  "ties": 14,
+                  "wins": 8
+                },
+                "rolling_median_28d": {
+                  "losses": 20,
+                  "mae_krw": 317,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 1.73,
+                  "ties": 26,
+                  "wins": 4
+                },
+                "seasonal_naive_52w": {
+                  "losses": 43,
+                  "mae_krw": 730,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 3.99,
+                  "ties": 0,
+                  "wins": 7
+                }
+              },
+              "n": 50,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 473,
+                "persistence": 324,
+                "rolling_mean_28d": 408,
+                "rolling_median_28d": 426,
+                "seasonal_naive_52w": 644
+              },
+              "n": 8
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 187,
+                "persistence": 156,
+                "rolling_mean_28d": 286,
+                "rolling_median_28d": 297,
+                "seasonal_naive_52w": 746
+              },
+              "n": 42
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.47,
+                "mae_own_krw": 374,
+                "predicted": 62
+              },
+              "persistence": {
+                "coverage": 0.53,
+                "mae_own_krw": 265,
+                "predicted": 69
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.47,
+                "mae_own_krw": 319,
+                "predicted": 62
+              },
+              "rolling_median_28d": {
+                "coverage": 0.47,
+                "mae_own_krw": 362,
+                "predicted": 62
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.75,
+                "mae_own_krw": 559,
+                "predicted": 98
+              }
+            },
+            "targets": 131
+          },
+          "28": {
+            "common": {
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "persistence": {
+                  "mae_krw": null,
+                  "rel_mae_vs_persistence": null
+                },
+                "rolling_mean_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "rolling_median_28d": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                },
+                "seasonal_naive_52w": {
+                  "losses": 0,
+                  "mae_krw": null,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": null,
+                  "ties": 0,
+                  "wins": 0
+                }
+              },
+              "n": 0,
+              "regions": 0
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": null,
+                "persistence": null,
+                "rolling_mean_28d": null,
+                "rolling_median_28d": null,
+                "seasonal_naive_52w": null
+              },
+              "n": 0
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.03,
+                "mae_own_krw": 1278,
+                "predicted": 3
+              },
+              "persistence": {
+                "coverage": 0.03,
+                "mae_own_krw": 905,
+                "predicted": 3
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.03,
+                "mae_own_krw": 306,
+                "predicted": 3
+              },
+              "rolling_median_28d": {
+                "coverage": 0.03,
+                "mae_own_krw": 215,
+                "predicted": 3
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.77,
+                "mae_own_krw": 430,
+                "predicted": 81
+              }
+            },
+            "targets": 105
+          },
+          "7": {
+            "common": {
+              "mean_actual_krw": 2086,
+              "models": {
+                "mean_reversion_fitted": {
+                  "losses": 71,
+                  "mae_krw": 167,
+                  "regions_better": 1,
+                  "rel_mae_vs_persistence": 1.23,
+                  "ties": 0,
+                  "wins": 29
+                },
+                "persistence": {
+                  "mae_krw": 136,
+                  "rel_mae_vs_persistence": 1.0
+                },
+                "rolling_mean_28d": {
+                  "losses": 62,
+                  "mae_krw": 288,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.12,
+                  "ties": 14,
+                  "wins": 24
+                },
+                "rolling_median_28d": {
+                  "losses": 45,
+                  "mae_krw": 272,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 2.01,
+                  "ties": 43,
+                  "wins": 12
+                },
+                "seasonal_naive_52w": {
+                  "losses": 85,
+                  "mae_krw": 735,
+                  "regions_better": 0,
+                  "rel_mae_vs_persistence": 5.42,
+                  "ties": 1,
+                  "wins": 14
+                }
+              },
+              "n": 100,
+              "regions": 5
+            },
+            "common_changed_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 332,
+                "persistence": 257,
+                "rolling_mean_28d": 360,
+                "rolling_median_28d": 352,
+                "seasonal_naive_52w": 752
+              },
+              "n": 8
+            },
+            "common_stable_markets": {
+              "mae_krw": {
+                "mean_reversion_fitted": 152,
+                "persistence": 125,
+                "rolling_mean_28d": 281,
+                "rolling_median_28d": 265,
+                "seasonal_naive_52w": 733
+              },
+              "n": 92
+            },
+            "models": {
+              "mean_reversion_fitted": {
+                "coverage": 0.72,
+                "mae_own_krw": 212,
+                "predicted": 112
+              },
+              "persistence": {
+                "coverage": 0.76,
+                "mae_own_krw": 171,
+                "predicted": 119
+              },
+              "rolling_mean_28d": {
+                "coverage": 0.72,
+                "mae_own_krw": 304,
+                "predicted": 112
+              },
+              "rolling_median_28d": {
+                "coverage": 0.72,
+                "mae_own_krw": 299,
+                "predicted": 112
+              },
+              "seasonal_naive_52w": {
+                "coverage": 0.79,
+                "mae_own_krw": 681,
+                "predicted": 123
+              }
+            },
+            "targets": 156
+          }
+        }
+      },
+      "summary_groups_better_than_persistence": {
+        "1": {
+          "mean_reversion_fitted": "0/4",
+          "rolling_mean_28d": "0/4",
+          "rolling_median_28d": "0/4",
+          "seasonal_naive_52w": "0/4"
+        },
+        "14": {
+          "mean_reversion_fitted": "1/4",
+          "rolling_mean_28d": "0/4",
+          "rolling_median_28d": "0/4",
+          "seasonal_naive_52w": "0/4"
+        },
+        "28": {
+          "mean_reversion_fitted": "2/2",
+          "rolling_mean_28d": "2/2",
+          "rolling_median_28d": "2/2",
+          "seasonal_naive_52w": "0/2"
+        },
+        "7": {
+          "mean_reversion_fitted": "1/4",
+          "rolling_mean_28d": "0/4",
+          "rolling_median_28d": "0/4",
+          "seasonal_naive_52w": "0/4"
+        }
+      },
+      "test_start": "2025-11-30",
+      "test_tasks": 9486,
+      "train_targets": 29852
+    }
+  ],
+  "test_period_days": {
+    "apple/400-411-05/rank04/10개": {
+      "missing_days": 0,
+      "source_days": 985,
+      "traded_days": 985
+    },
+    "cabbage/200-211-03/rank04/1포기": {
+      "missing_days": 0,
+      "source_days": 166,
+      "traded_days": 166
+    },
+    "onion/200-245-00/rank04/1kg": {
+      "missing_days": 0,
+      "source_days": 1186,
+      "traded_days": 1186
+    },
+    "radish/200-231-03/rank04/1개": {
+      "missing_days": 0,
+      "source_days": 176,
+      "traded_days": 176
+    }
+  }
+}

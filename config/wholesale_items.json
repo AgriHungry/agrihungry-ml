@@ -1,0 +1,21 @@
+{
+  "mapping_schema": 1,
+  "source": "aT katSale/trades (data.go.kr B552845), Seoul-Garak settlement",
+  "market_code": "110001",
+  "evidence": "Class codes and names read from stored responses: the unfiltered day 2026-12-08 (5 pages, 4,736 rows, SCRUM-115) and per-item probe days (SCRUM-125). See docs/scrum125-wholesale-spread-model.md.",
+  "use_in_model_note": "use_in_model=false: collected daily but not used by lgbm-spread-v1 (SCRUM-125 cross-validation: using every mapped item was worse than price-only).",
+  "items": [
+    {"item_key": "onion", "mapped": true, "lclsf": "12", "mclsf": "01", "exclude_sclsf": ["98"], "names": "조미채소류/양파, 98 양파(수입) 제외"},
+    {"item_key": "apple", "mapped": true, "lclsf": "06", "mclsf": "01", "names": "과실류/사과, 전 품종(SCRUM-115와 같은 정의)"},
+    {"item_key": "banana", "mapped": true, "use_in_model": false, "lclsf": "06", "mclsf": "12", "include_sclsf": ["98"], "names": "과실류/바나나, 98 바나나(수입). 소매도 수입"},
+    {"item_key": "garlic", "mapped": true, "use_in_model": false, "lclsf": "12", "mclsf": "09", "include_sclsf": ["42", "43"], "names": "조미채소류/마늘, 42 깐마늘 대서 + 43 깐마늘 남도(소매도 깐마늘 국산)"},
+    {"item_key": "carrot", "mapped": true, "use_in_model": false, "lclsf": "11", "mclsf": "03", "exclude_sclsf": ["98"], "names": "근채류/당근, 98 당근(수입) 제외"},
+    {"item_key": "tomato", "mapped": true, "use_in_model": false, "lclsf": "08", "mclsf": "03", "exclude_sclsf": ["98"], "names": "과일과채류/토마토(방울토마토는 다른 중분류)"},
+    {"item_key": "sweetpotato", "mapped": true, "use_in_model": false, "lclsf": "05", "mclsf": "02", "include_sclsf": ["01"], "names": "서류/고구마, 01 밤고구마"},
+    {"item_key": "greenonion", "mapped": true, "use_in_model": false, "lclsf": "12", "mclsf": "02", "exclude_sclsf": ["98"], "names": "조미채소류/대파"},
+    {"item_key": "spinach", "mapped": true, "use_in_model": false, "lclsf": "10", "mclsf": "08", "exclude_sclsf": ["98"], "names": "엽경채류/시금치"},
+    {"item_key": "cheongyang", "mapped": true, "use_in_model": false, "lclsf": "12", "mclsf": "05", "include_sclsf": ["01"], "names": "조미채소류/풋고추, 01 청양"},
+    {"item_key": "lettuce", "mapped": false, "reason": "소매는 '상추 적'인데 가락 정산 상추(10/05)에는 같은 이름의 품종이 없고 04 적포기·06 흑적(포기상추 계열)만 있어 대응이 애매함"},
+    {"item_key": "enoki", "mapped": true, "use_in_model": false, "lclsf": "17", "mclsf": "05", "exclude_sclsf": ["03", "98"], "names": "버섯류/팽이버섯, 03 황금송이 제외"}
+  ]
+}

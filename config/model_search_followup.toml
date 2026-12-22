@@ -1,0 +1,31 @@
+# SCRUM-115 follow-up 3 configuration (deep models, bigger tree search, wholesale deep dive).
+# `agrihungry-ml model-search --config config/model_search_followup.toml --stage <deep|...>`
+[data]
+snapshot_dir = "data/processed/frozen/scrum115_20261130_service14_v1"
+weather_csv = "data/processed/weather/asos_daily.csv"
+wholesale_dir = "data/raw/kat_sale/s115_v1"
+naver_dir = "data/raw/naver_trend/s115_v1"
+related_dir = "data/processed/frozen/scrum115_related_v1"
+stations_json = "config/kma_asos_stations.json"
+
+[run]
+out_dir = "reports/model_search/run3"
+seed = 115
+bootstrap = 1000
+
+[deep]
+seeds = [1, 2, 3]
+ratio_configs = 12        # per fold, chosen on the last six months before the fold
+ratio_epochs = 30
+
+[final]
+# Fixed from search-fold scores only, before the second reading of the sealed window.
+# Order: the network first, so torch trains before the tree libraries are loaded.
+candidates = ["ratio_gru_wh", "mix_ens3wh_gruwh", "ens3_wh", "ens3_wh_spread"]
+
+[ops]
+candidates = [
+    "lgbm_l1", "ens3_price", "wh_spread_lgbm", "wh_all_lgbm", "ens3_wh_spread", "ens3_wh",
+    "ratio_gru_wh", "mix_ens3wh_gruwh", "ratio_gru", "lgbm_wh_top5", "nf_nhits", "nf_tft",
+    "stat_theta",
+]

@@ -1,0 +1,94 @@
+{
+  "condition": {
+    "item": {
+      "p_startday": "2026-10-31",
+      "p_endday": "2026-11-29",
+      "p_itemcategorycode": "200",
+      "p_itemcode": "211",
+      "p_kindcode": "03",
+      "p_productrankcode": "04",
+      "p_countycode": "3311",
+      "p_convert_kg_yn": "N",
+      "p_key": "<REDACTED>",
+      "p_id": "<REDACTED>",
+      "p_returntype": "json"
+    }
+  },
+  "data": {
+    "error_code": "000",
+    "item": [
+      {
+        "itemname": null,
+        "kindname": null,
+        "countyname": "평균",
+        "marketname": null,
+        "yyyy": "2026",
+        "regday": "11/02",
+        "price": "2,970"
+      },
+      {
+        "itemname": null,
+        "kindname": null,
+        "countyname": "평균",
+        "marketname": null,
+        "yyyy": "2026",
+        "regday": "11/03",
+        "price": "3,135"
+      },
+      {
+        "itemname": null,
+        "kindname": null,
+        "countyname": "평년",
+        "marketname": null,
+        "yyyy": "2026",
+        "regday": "11/02",
+        "price": "3,457"
+      },
+      {
+        "itemname": null,
+        "kindname": null,
+        "countyname": "평년",
+        "marketname": null,
+        "yyyy": "2026",
+        "regday": "11/03",
+        "price": "3,326"
+      },
+      {
+        "itemname": "배추",
+        "kindname": "가을(1포기)",
+        "countyname": "청주",
+        "marketname": "육거리",
+        "yyyy": "2026",
+        "regday": "11/02",
+        "price": "3,330"
+      },
+      {
+        "itemname": "배추",
+        "kindname": "가을(1포기)",
+        "countyname": "청주",
+        "marketname": "육거리",
+        "yyyy": "2026",
+        "regday": "11/03",
+        "price": "3,660"
+      },
+      {
+        "itemname": "배추",
+        "kindname": "가을(1포기)",
+        "countyname": "청주",
+        "marketname": "B-유통",
+        "yyyy": "2026",
+        "regday": "11/02",
+        "price": "2,610"
+      },
+      {
+        "itemname": "배추",
+        "kindname": "가을(1포기)",
+        "countyname": "청주",
+        "marketname": "B-유통",
+        "yyyy": "2026",
+        "regday": "11/03",
+        "price": "2,610"
+      }
+    ]
+  }
+}

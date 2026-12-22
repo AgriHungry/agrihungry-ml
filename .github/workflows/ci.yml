@@ -17,8 +17,11 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.8.22"
+          python-version: "3.13"
       - name: Install (locked)
         run: uv sync --locked
+      - name: Python version check
+        run: uv run python -c "import sys; print(sys.version); assert sys.version_info[:2] == (3, 13)"
       - name: Lint
         run: uv run ruff check .
       - name: Format check
@@ -32,6 +35,22 @@ jobs:
           uv run agrihungry-ml --help
           set +e
           uv run agrihungry-ml check-config
+          code=$?
+          set -e
+          test "$code" -eq 1
+      - name: Docker image build (not pushed)
+        run: docker build -t agrihungry-ml:ci .
+      - name: Docker image smoke (no credentials, no network request)
+        run: |
+          docker run --rm agrihungry-ml:ci --help
+          docker run --rm agrihungry-ml:ci kamis-daily --help
+          test "$(docker run --rm --entrypoint id agrihungry-ml:ci -u)" != "0"
+          # Plan only: reads the default catalog (config/ relative to the working dir), sends nothing.
+          docker run --rm agrihungry-ml:ci kamis-collect --start 2026-11-01 --end 2026-11-01 \
+            --run-dir /tmp/plan-only --items onion,apple
+          # No credentials: kamis-daily must stop before any request.
+          set +e
+          docker run --rm agrihungry-ml:ci kamis-daily --out-root /tmp/out
           code=$?
           set -e
           test "$code" -eq 1
