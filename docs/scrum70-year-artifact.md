@@ -1,5 +1,7 @@
 # SCRUM-70 1년 주별 예측 산출물과 인수 준비 (2026-12-04)
 
+> 후속 결과 (2026-12-23 기준): 이 문서의 "1년 예측 미충족 · `modelVersion` 없음 · 서비스 배치·DB 적재 없음"은 2026-12-03~04 시점의 상태입니다. 이후 `service-forecast`(SCRUM-116)가 예측 생산자가 되어 운영 일일 배치가 `lgbm-price-v1`의 예측(기준일 +1·7·14·28일, 10~90% 구간, `modelVersion` = 모델 이름)을 BE에 적재하고 14지역 · 12품목 중 166조합을 제공합니다([service-forecast-contract.md](service-forecast-contract.md), [BE 예측 적재 기록](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/verification/SCRUM-122-service-forecast-load.md)). 지원 범위·구간·`modelVersion` 규칙의 현재 상태는 [SCRUM-44 후속 결과](scrum44-selection-policy.md)에 정리했습니다. 1년(52주) 예측은 지금도 제공하지 않으며 52주 후보는 채택되지 않았습니다([scrum70-year-candidate.md](scrum70-year-candidate.md)).
+
 > **상태: 오프라인 틀(frame) 생성·검증. 1년 예측은 여전히 `UNMET`이며 SCRUM-70·SCRUM-44 인수 완료가 아닙니다.**
 > 52주 대상일 중 값이 있을 수 있는 것은 h 7·14·28 세 주뿐이고 나머지 49주는 `null`입니다. 서비스 배치·DB 적재·`modelVersion`·
 > 검증된 예측구간은 없습니다.

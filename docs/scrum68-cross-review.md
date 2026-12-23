@@ -1,5 +1,7 @@
 # SCRUM-68 데이터 품질·평가 결과 교차 검토 (2026-12-01)
 
+> 후속 결과 (2026-12-23 기준): 이 검토는 2026-12-01 시점 기록이며 SCRUM-43·68은 Jira에서 완료됐습니다. 3.5장의 "학습 기반 후보 모델과 그 점수는 dev에 아직 없다"는 그 시점의 상태입니다. 학습 후보는 이후 [SCRUM-69](scrum69-model-selection.md)(릿지, 미채택)와 [SCRUM-115](scrum115-boosting-candidate.md)(LightGBM)에서 평가했고, 서비스에는 가격 전용 LightGBM `lgbm-price-v1`이 운영 중입니다(14지역 · 12품목 166조합, [SCRUM-121](scrum121-item-expansion.md)). 아래 수치와 서술은 5지역 × 4품목 고정 표본의 해당 시점 기록 그대로입니다.
+
 > **상태: 교차 검토 기록. SCRUM-68·SCRUM-43 완료가 아닙니다.** 상위 인수 조건의 "후보별 점수"와 "담당자별 결과 통합"은
 > SCRUM-67(이영후 담당) 결과가 있어야 판정할 수 있습니다. 이 검토는 SCRUM-67 구현을 대신하거나 중복하지 않습니다.
 > 작성 Claude Code (Orca task_47280e0b748c). KAMIS 호출 0, 네트워크·DB·인증 정보 0. Jira·Notion은 읽기만 했습니다.

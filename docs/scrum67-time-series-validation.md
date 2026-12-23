@@ -1,5 +1,7 @@
 # SCRUM-67 시간순 검증 — SCRUM-68 기준 코드·버전 증거 독립 확인과 보완 (2026-12-01)
 
+> 후속 결과 (2026-12-23 기준): 이 문서는 2026-12-01 시점 기록이며 SCRUM-67·SCRUM-43은 Jira에서 완료됐습니다. 학습 후보는 이후 [SCRUM-69](scrum69-model-selection.md)(릿지, 미채택)와 [SCRUM-115](scrum115-boosting-candidate.md)(LightGBM)에서 평가했고, 서비스에는 가격 전용 LightGBM `lgbm-price-v1`이 운영 중입니다(14지역 · 12품목 166조합, [SCRUM-121](scrum121-item-expansion.md)). 아래 수치와 서술은 5지역 × 4품목 고정 표본의 해당 시점 기록 그대로입니다. 지원 품목 선정(5장의 "아직 정의되지 않았습니다")은 [SCRUM-44 정책](scrum44-selection-policy.md)을 거쳐 SCRUM-121에서 정해졌습니다.
+
 > **상태: 검증 기록 + 최소 보완. SCRUM-67·SCRUM-43 완료 판정이 아닙니다.** 학습 기반 후보 모델·후보별 점수는 이 변경에 없습니다.
 > 작성 Claude Code (stock Claude, 아래 하네스 참고). 브랜치 `feat/SCRUM-67-time-series-validation`, 기준 커밋 `8dfaa88`.
 > KAMIS 호출 0, 네트워크·공유 DB·인증 정보 0, 작업 트리 밖 쓰기 0, 커밋·푸시 0.

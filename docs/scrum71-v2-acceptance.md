@@ -1,5 +1,7 @@
 # SCRUM-71 v2 기술 인계 수용 검토 (`agrihungry-forecast-batch-v2`)
 
+> 후속 결과 (2026-12-23 기준): 이 검토는 2026-12-08 시점의 송신 측 기술 수용 제안입니다. 이후 `service-forecast`(SCRUM-116)가 같은 v2 머리를 그대로 써서 산출물을 만들고, BE가 운영 예측 적재(SCRUM-122, [BE PR #118](https://github.com/AgriHungry/agrihungry-back-spring/pull/118))에서 이를 읽어 운영 DB에 적재합니다. SCRUM-71·72는 Jira에서 완료됐습니다. 모델 품질 수용은 이 문서의 범위 밖이며, 운영 모델은 `lgbm-price-v1`입니다([SCRUM-115 보충](scrum115-boosting-candidate.md)).
+
 > **송신 측(ML) 기술 수용 검토·제안서입니다.** 고경민(SCRUM-72) 확인(sign-off)·팀 승인·모델 품질 수용·운영 배포 판단이 아닙니다.
 > Jira·Notion 상태를 바꾸지 않습니다. 계약 본문은 [scrum71-be-handoff.md](scrum71-be-handoff.md) 10장이며 이 문서는 계약을 바꾸지 않습니다.
 >
