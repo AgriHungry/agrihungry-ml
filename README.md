@@ -1,6 +1,6 @@
 # agrihungry-ml
 
-AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입니다.
+AgriHungry 농산물 가격 데이터 수집과 ML 가격 예측 저장소입니다.
 
 > **현재 범위 (2026-12-23 기준)**
 > - 서비스 범위: 14개 지역 × 12개 품목에서 성남 바나나·춘천 시금치를 뺀 **166개 지역·품목 조합**(`config/kamis_service_catalog.json`).
@@ -17,7 +17,7 @@ AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입�
 >   로컬에서 실행했습니다. **4년 요청 구간을 받았다는 뜻이지 4년 밀집 이력이 아닙니다**(계절 품종). 결과와 고정 표본:
 >   [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md). 데이터 파일은 git 무시이며 저장소에 없습니다.
 > - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 서비스 카탈로그가 아닙니다.
-> - 프로브·수집기(`kamis-probe`, `kamis-collect`)는 `--send` 없이는 요청을 보내지 않습니다(`kamis-daily`, `wholesale-collect`는 항상 요청을 보냅니다).
+> - 프로브·수집기(`kamis-probe`, `kamis-collect`)는 `--send` 없이는 요청을 보내지 않습니다(`kamis-daily`, `wholesale-collect`, `weather-collect`에는 `--send`가 없고 실행하면 바로 요청합니다. `wholesale-collect`는 채울 날짜가 없으면 요청하지 않습니다).
 > - `forecast-batch`는 오프라인 산출물의 로컬 실행 기록(중복 실행·실패·신선도 경계)일 뿐이며 서비스 배치가 아닙니다(SCRUM-72).
 >   `baseline-compare`·`boosting-compare` 등은 고정 표본에 대한 오프라인 비교 실험(SCRUM-43/68/115 탐색)이며 운영 반영이 아닙니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
@@ -73,8 +73,24 @@ notepad .env.local   # 값 입력 후 저장
 
 - `.env.local`을 포함한 모든 `.env*` 파일은 git에서 무시되며 `.env.example`만 추적합니다.
 - 키 값을 명령줄 인자, 채팅, 이슈, 커밋, 로그에 붙여넣지 마십시오.
-- 프로세스 환경변수가 파일보다 **우선**합니다. 환경변수가 정의돼 있으면(빈 값이라도) 파일 값을 쓰지 않습니다.
-- 값이 비어 있거나 공백뿐이면 누락으로 처리합니다.
+
+**명령별로 읽는 규칙이 다릅니다.**
+
+| 명령 | 키 | 먼저 읽는 것 | `.env.local` 기본 읽기 | `--env-file` | `--env-file`로 지정한 파일이 없으면 |
+| --- | --- | --- | --- | --- | --- |
+| `check-config` | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
+| `kamis-probe --send`, `kamis-collect --send` | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
+| `kamis-daily` | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 환경 변수(빈 값이어도) | 예 | 인자 없음 | 해당 없음 |
+| `check-db-config` | `ML_DB_*` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
+| `wholesale-collect` | `KMA_SERVICE_KEY` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 요청이 필요한데 키가 없으면 종료 1 |
+| `weather-collect` | `KMA_SERVICE_KEY` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 키가 없으면 종료 2 |
+| `model-search --stage collect-wholesale` | `KMA_SERVICE_KEY` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 키가 없으면 종료 3 |
+| `model-search --stage collect-trend` | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 키가 없으면 종료 3 |
+
+- KAMIS·DB 규칙: 환경 변수가 정의돼 있으면 빈 값이라도 파일 값을 쓰지 않고, 비어 있거나 공백뿐인 값은 누락입니다. 파일 값의 `$`는 치환하지 않습니다.
+- `KMA_*`·`NAVER_*` 규칙: 환경 변수가 빈 문자열이면 파일 값을 씁니다. 공백뿐인 값은 누락으로 걸러지지 않습니다. 파일 값의 `${이름}`은 치환됩니다.
+- BOM이 있는 파일은 두 규칙 모두 읽습니다(`uv.lock`의 `python-dotenv` 1.2.4에서 확인).
+- `kamis-probe`·`kamis-collect`는 `--send`가 없으면 인증값을 읽지 않습니다. `model-search`는 `uv sync --group research`가 필요합니다.
 
 ## 실행 / 점검 명령
 
@@ -290,7 +306,8 @@ src/agrihungry_ml/
   wholesale_cli.py   # wholesale-collect 명령 (SCRUM-125)
   weather_cli.py     # weather-collect 명령 (SCRUM-115 실험)
   db_config.py       # ML_DB_* 설정 점검 / db_connect.py 읽기 전용 연결 점검
-  collection/        # KAMIS 프로브·수집기·서비스 카탈로그 계획, 도매·기상 수집기
+  handoff_synthetic.py  # BE 인계 표본용 합성 입력
+  collection/        # KAMIS 프로브·수집기·서비스 카탈로그 계획, 도매·기상·검색 추세 수집기
   preprocessing/     # KAMIS 정규화·품질 리포트, MARKET 고정 표본, 지역 일별 집계
   models/            # 기준 모델, 부스팅, 서비스 예측(service_forecast.py, service_models.py), 오프라인 산출물
   research/          # 모델 탐색 연구 코드 (SCRUM-115·127, research 의존성 그룹)
@@ -302,6 +319,8 @@ data/raw/            # 원본 JSON 응답 (로컬 전용, git 무시)
 data/processed/      # 정규화 CSV 등 (로컬 전용, git 무시)
 reports/             # 품질 리포트 (로컬 전용, git 무시)
 artifacts/           # 모델 산출물 (로컬 전용, git 무시)
+.github/workflows/   # CI
+Dockerfile           # 수집기·예측 이미지
 ```
 
 `data/`, `reports/`, `artifacts/`에는 `.gitkeep`만 추적됩니다. 원본 데이터는 ML 전처리 결과와 분리해 보관합니다.
