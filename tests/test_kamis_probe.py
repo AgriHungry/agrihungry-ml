@@ -48,6 +48,12 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "create_connection", _blocked)
 
 
+@pytest.fixture(autouse=True)
+def no_local_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never open a developer's own .env.local."""
+    monkeypatch.setattr("agrihungry_ml.config.DEFAULT_ENV_FILE", tmp_path / ".env.local")
+
+
 def echoing_fetcher(body_for_url):  # noqa: ANN001, ANN201
     calls: list[str] = []
 

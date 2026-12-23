@@ -305,7 +305,10 @@ def test_collector_pages_and_builds_the_csv(tmp_path: Path) -> None:
 def test_weather_collect_without_a_key_stops_before_any_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv(ka.KEY_VARIABLE, raising=False)
+    # Blank wins over the file, so no key is found even next to a .env.local that has one.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(ka.KEY_VARIABLE, "")
+    (tmp_path / ".env.local").write_text(f"{ka.KEY_VARIABLE}=from-file\n", encoding="utf-8")
     code = main(["weather-collect", "--run-dir", str(tmp_path / "run"), "--out-dir", str(tmp_path)])
     assert code == 2 and "KMA_SERVICE_KEY" in capsys.readouterr().err
     assert not (tmp_path / "run").exists()

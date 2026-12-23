@@ -1,7 +1,7 @@
 """``weather-collect``: fetch KMA ASOS daily observations for the SCRUM-115 weather experiment.
 
 The only command of this package that talks to the KMA service. Needs ``KMA_SERVICE_KEY``
-(environment or ``--env-file``); the key is never printed or stored.
+(environment, ``.env.local`` or ``--env-file``); the key is never printed or stored.
 """
 
 from __future__ import annotations
@@ -46,16 +46,21 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[
         "--min-interval", type=float, default=1.0, help="Seconds between requests (>=1)."
     )
     p.add_argument(
-        "--env-file", type=Path, default=None, help="Env file with KMA_SERVICE_KEY (not printed)."
+        "--env-file",
+        type=Path,
+        default=None,
+        help="Env file with KMA_SERVICE_KEY (default: .env.local; not printed). "
+        "The environment variable takes precedence.",
     )
 
 
 def run(args: argparse.Namespace) -> int:
     from agrihungry_ml.collection import kma_asos as ka
+    from agrihungry_ml.config import EnvFileNotFoundError
 
     try:
         key = ka.load_key(args.env_file)
-    except ka.KmaError as exc:
+    except (ka.KmaError, EnvFileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     config = json.loads(args.stations.read_text(encoding="utf-8"))

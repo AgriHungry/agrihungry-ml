@@ -36,8 +36,10 @@ def add_parser(subparsers: Any) -> None:
         description=(
             "Fill the missing (item, day) rows of --data-dir/wholesale_daily.csv, newest first. "
             "Without --start/--end: the last --lookback-days up to yesterday (Asia/Seoul). "
-            "Key: KMA_SERVICE_KEY from the environment or --env-file. Exit status: 0 updated or "
-            "up to date, 1 missing key, 2 usage error, 3 source failure/limit/unexpected error, "
+            "Key: KMA_SERVICE_KEY from the environment, else .env.local or --env-file. "
+            "Exit status: 0 updated or up to date, 1 missing key, "
+            "2 usage error (including a missing --env-file), "
+            "3 source failure/limit/unexpected error, "
             "5 request budget reached, 10 only unpublished days. "
             "See docs/scrum125-wholesale-spread-model.md."
         ),
@@ -106,7 +108,7 @@ def run(args: argparse.Namespace, *, today: date | None = None, fetch: Any = Non
 
 def _run(args: argparse.Namespace, base: dict[str, Any], today: date | None, fetch: Any) -> int:
     from agrihungry_ml.collection import wholesale_daily as wd
-    from agrihungry_ml.collection.kma_asos import http_fetch, load_key
+    from agrihungry_ml.collection.kma_asos import KmaError, http_fetch, load_key
 
     started = time.perf_counter()
     today = today or datetime.now(KST).date()
@@ -124,6 +126,9 @@ def _run(args: argparse.Namespace, base: dict[str, Any], today: date | None, fet
         return usage("START_AFTER_END")
     if args.max_requests < 1 or args.lookback_days < 1 or not 1 <= args.workers <= wd.MAX_WORKERS:
         return usage("INVALID_LIMIT")
+    # As config.load_config: an explicit file must exist, whether or not a request is needed.
+    if args.env_file is not None and not args.env_file.is_file():
+        return usage("ENV_FILE_NOT_FOUND")
     try:
         mapping = wd.load_mapping(args.mapping)
     except wd.MappingError as exc:
@@ -133,13 +138,21 @@ def _run(args: argparse.Namespace, base: dict[str, Any], today: date | None, fet
             return usage("UNMAPPED_ITEM")
         mapping = {k: v for k, v in mapping.items() if k in args.items}
     base["items"] = len(mapping)
+    key_problem: list[str] = []
+
+    def key() -> str:
+        try:
+            return load_key(args.env_file)
+        except KmaError as exc:  # its text names the variable, never a value
+            key_problem.append(str(exc))
+            raise
 
     report = wd.collect(
         args.data_dir,
         mapping,
         start,
         end,
-        key=lambda: load_key(args.env_file),
+        key=key,
         today=today,
         max_requests=args.max_requests,
         max_per_day=wd.MAX_PER_DAY if args.max_per_day is None else args.max_per_day,
@@ -157,6 +170,8 @@ def _run(args: argparse.Namespace, base: dict[str, Any], today: date | None, fet
     }
     if report.stopped:
         print(f"wholesale-collect: {report.stopped}", file=sys.stderr)
+        if key_problem:
+            print(f"error: {key_problem[0]}", file=sys.stderr)
         if report.stopped == "MISSING_CREDENTIALS":
             return _emit(EXIT_MISSING, "MISSING_CREDENTIALS", base, **fields)
         if report.budget:
