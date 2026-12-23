@@ -1,5 +1,7 @@
 # SCRUM-39 수집 결과와 고정 실험 표본 (MARKET 전용)
 
+> 후속 결과 (2026-12-23 기준): SCRUM-39는 Jira에서 완료됐습니다. 이 문서의 5지역 × 4품목 표본은 탐색용 기록이며, 서비스 범위는 이후 14지역 · 12품목 중 166조합으로 정해졌습니다([SCRUM-121](scrum121-item-expansion.md)). 10장의 "SCRUM-40에서 정할 것" 가운데 지역 대표값은 그날 유효 시장 가격의 중앙값으로 정해져 서비스 적재에 쓰입니다(ML 규칙명 `REGION_MEDIAN_V1_PROVISIONAL`, BE `calc_rule_version` `REGION_MEDIAN_V1`, [BE DB 가격 설계](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/db/price.md)). 0 이하 MARKET 가격은 SCRUM-126에서 정규화 단계의 `QUARANTINE_NONPOSITIVE_PRICE`로 격리하고 고정 표본에서 제외하도록 바뀌었습니다([ML PR #43](https://github.com/AgriHungry/agrihungry-ml/pull/43)). 아래 수치는 2026-11-30 표본 기준 그대로입니다.
+
 > **상태**: 2026-11-30 실행한 4년 이력 수집 run 1개(`history_20221130_20261129`)를 **측정한 사실만** 기록합니다.
 > 최종 지원 품목 목록, ML 적합성 임계값, 학습/검증 분할, 모델 성능은 이 문서의 범위가 아닙니다. 대용량 데이터는
 > 모두 git 무시 경로에 있으며 **GitHub에서 내려받을 수 없습니다**. 아래 경로는 수집을 실행한 로컬 저장소 기준입니다.

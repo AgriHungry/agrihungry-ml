@@ -1,5 +1,7 @@
 # SCRUM-69 초기 서비스 실측(ACTUAL) 소매 카탈로그 인계 (2026-12-05)
 
+> 후속 결과 (2026-12-23 기준): 아래 상태 블록과 0장은 2026-12-05 시점입니다. 이후 BE 제공 목록의 `approval_status`는 `approved`가 됐고(승인 기록: v1 2026-12-05, v2 지역 14곳 2026-12-07, v3 품목 12종 2026-12-11), 현재 목록 `service-actual-v3`는 14지역 · 12품목 중 166조합입니다([BE 목록](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/src/main/resources/price/service-actual-list.json)). BE는 SCRUM-121의 새 품목 10종을 같은 날 등록했고([BE PR #119](https://github.com/AgriHungry/agrihungry-back-spring/pull/119)), 가격 조회 API는 운영에서 열려 있습니다([BE 가격 조회 API 0.1](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/price/price-read-api.md)). 2단계(배추·무 가을)는 서비스 범위에 들어가지 않았습니다.
+
 > **상태(2026-12-05 갱신): 1단계 10조합은 고경민 1단계 제공 조합 승인과 ID 회신을 받았고 BE `origin/dev`에 `service-actual-v1` 목록이 들어갔습니다.
 > 다만 목록의 `approval_status`가 아직 `pending`이고 가격 API는 꺼져 있어(503) 운영 승인 완료·실서비스 적재가 아닙니다.
 > 구현 관문 상태입니다.** 현재 상태는 0장, 1–9장은 승인 전 ML 권고안 원문(이력)입니다. 상위 SCRUM-44, 수신 SCRUM-41·47, 필요일 2026-12-08.

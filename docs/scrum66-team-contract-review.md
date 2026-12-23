@@ -1,5 +1,7 @@
 # SCRUM-66 교차 검토 — 병합된 ML 어댑터 매핑(PR #16) × BE 가격 스키마(PR #15)
 
+> 후속 결과 (2026-12-23 기준): 이 검토는 2026-12-02 시점 기록이며 SCRUM-66·SCRUM-40은 Jira에서 완료됐습니다. 5장의 미결 가운데 공통 `itemId`는 BE `price_item`이 ID 원본으로 정해졌고(D17), 제공 지역·품목은 BE 버전 목록 `service-actual-v3`(14지역 · 12품목 중 166조합, 승인 2026-12-11)로 관리합니다([BE 가격 조회 API 0.2](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/price/price-read-api.md)). `model_version`은 모델 이름(`lgbm-price-v1`), `batch_key`는 `<model_version>-<yyyymmdd>`, 간격 라벨은 `D1_D7_D14_D28`로 정해져 운영에 적재됩니다([service-forecast-contract.md](service-forecast-contract.md) 5.1). F3이 지적한 0 이하 MARKET 가격은 SCRUM-126에서 정규화 단계의 `QUARANTINE_NONPOSITIVE_PRICE`로 격리되어 고정 표본에 들어가지 않습니다([ML PR #43](https://github.com/AgriHungry/agrihungry-ml/pull/43)).
+
 > **이 문서가 하는 일:** 팀원이 병합한 ML PR #16의 `docs/price-db-adapter-mapping.md`(이하 **매핑 문서**)를 BE PR #15
 > (`11ebe5c`)의 `docs/db/price.md`·마이그레이션, 이전에 병합한 [price-contract-reconciliation.md](price-contract-reconciliation.md)
 > (ML PR #14, 이하 **대조 문서**), 현재 ML 코드, Notion 결정 행과 독립적으로 대조합니다. **새 정책을 정하지 않고**, 팀원 문서의
@@ -123,7 +125,7 @@ SCRUM-40 완료 기준(Jira 본문 원문)에 비추어 이 작업이 확인한 
 
 | SCRUM-40 완료 기준(원문) | 출처가 명시한 요구와 현재 근거 | 미확인 | 후속 작업으로 넘길 수 있어 보이는 것 |
 | --- | --- | --- | --- |
-| "BE 읽기/ML 쓰기 역할 … 을 정의" | **정의**를 요구. Notion SCRUM-40 두 행 결정완료(변경 가능)가 역할·최소 권한 방향을 적었고, BE §7 권한 표·매핑 문서가 일치(3장) | 권한 세부(컬럼 단위 UPDATE 등)·계정 이름은 [BE 제안](#1), 팀 검토 기록은 검토한 근거에 없음. 실제 DB의 계정·GRANT 존재 여부는 조회하지 않음 | 실제 계정 생성·GRANT 검증: Notion 행이 "BE·ML 통합 구현에서 검증", Jira 일정 절이 "실제 … 권한 검증은 완료 선행 후 수행"이라 적음. 단 SCRUM-66 12-02 진행 메모는 "실제 권한 검증은 남아 있어 완료가 아니다"라고 적어, 이를 SCRUM-66 완료 조건으로 볼지는 출처끼리 표현이 다르고 담당자가 정할 일 |
+| "BE 읽기/ML 쓰기 역할 … 을 정의" | **정의**를 요구. Notion SCRUM-40 두 행 결정완료(변경 가능)가 역할·최소 권한 방향을 적었고, BE §7 권한 표·매핑 문서가 일치(3장) | 권한 세부(컬럼 단위 UPDATE 등)·계정 이름은 [BE 제안] (#1), 팀 검토 기록은 검토한 근거에 없음. 실제 DB의 계정·GRANT 존재 여부는 조회하지 않음 | 실제 계정 생성·GRANT 검증: Notion 행이 "BE·ML 통합 구현에서 검증", Jira 일정 절이 "실제 … 권한 검증은 완료 선행 후 수행"이라 적음. 단 SCRUM-66 12-02 진행 메모는 "실제 권한 검증은 남아 있어 완료가 아니다"라고 적어, 이를 SCRUM-66 완료 조건으로 볼지는 출처끼리 표현이 다르고 담당자가 정할 일 |
 | "Flyway 키·단위·상태 … 를 정의" | BE `V202612011700` 병합, 매핑 문서와 키·단위·상태 일치(3장). **D17 공통 itemId는 Notion `논의 중`이며 "BE·ML 공동 검토 및 세부 계약 합의는 남아 있으며 팀 전체 합의나 구현 완료를 뜻하지 않는다"고 명시** | 테이블·컬럼·상태 문자열 이름은 [BE 제안], 팀 검토 기록은 검토한 근거에 없음 | 없음으로 봄 — D17은 출처가 스스로 남은 합의로 적은 **정의** 항목이라 이 문서가 이관 가능하다고 말할 근거가 없음 |
 | "예측 기준일/대상일/버전/실패 표시를 정의" | 기준일·대상일 컬럼, `model_version` 컬럼, 배치 상태 3종(`FAILED` 포함), 최신 배치 규칙(Notion ②·BE W7). 버전·실패를 **표시하는 자리와 규칙**은 문서에 있음 | `model_version` 발급 방식(D24), `prediction_interval` 허용 값(#3), `batch_key` 형식, 오래된 `RUNNING`·같은 `batch_key` 재시도(#16) — 어느 문서도 정하지 않음 [미결] | 위 세부 정책 각각이 "정의"에 들어가는지, 적재기·배치 구현 작업에서 정해도 되는지는 출처에 적혀 있지 않음. 이 문서는 어느 쪽이라고 판정하지 않음 |
 | "지원 지역·품목을 설정이나 DB 데이터로 관리" | 관리 **수단**: 카탈로그 테이블 + `active`(BE 스키마), ML 설정 `config/kamis_sample_catalog.json` | 운영 카탈로그 행은 마이그레이션이 넣지 않고 실제 DB는 조회하지 않음. 지원 범위(W30)·지역 × 품목 제공 표현(#17) 미정 | 실제 카탈로그 행 적재·확인은 통합 단계 작업일 수 있으나 출처에 명시된 이관 문구는 찾지 못함 |

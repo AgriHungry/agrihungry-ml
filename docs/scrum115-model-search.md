@@ -1,5 +1,7 @@
 # SCRUM-115 모델·전처리 탐색: 같은 롤링 평가틀로 비교한 결과 (2026-12-10)
 
+> 후속 결과 (2026-12-23 기준): 1장의 권고와 11장의 "다음 결정"은 2026-12-10 시점의 요청이며 "운영 모델은 이 문서에서 정하지 않습니다"는 그대로입니다. 이후 경과: (1) 가격 전용 LightGBM L1은 SCRUM-116에서 `lgbm-price-v1`로 구현돼 운영 중입니다(14지역 · 12품목 166조합으로 확대, [SCRUM-121](scrum121-item-expansion.md)). (2) 도매 스프레드는 SCRUM-125에서 `lgbm-spread-v1`(양파·사과만 스프레드 사용)로 구현했지만 운영 첫 예측과 현재까지의 운영 예측은 가격 전용으로 두었습니다([기록](scrum125-wholesale-spread-model.md)). (3) 3종 앙상블·GRU 혼합·날씨·검색 추이는 서비스 모델에 넣지 않았습니다. (4) 같은 9폴드를 SCRUM-121·125·127에서 다시 썼고 SCRUM-127의 세 개선은 모두 기각됐습니다([기록](scrum127-forecast-improvements.md)). 봉인 구간(2026-06-01~)은 그 사이 추가로 열려 소모됐으며([SCRUM-127 8장](scrum127-forecast-improvements.md#8-하지-않은-것--남은-위험)), 다음 독립 판단에는 2026-12-11 이후의 새 자료가 필요합니다.
+
 > **상태: 오프라인 비교 결과와 권고입니다. 운영 반영이 아닙니다.** 모든 숫자는 교차검증(CV) 집계 지표이며 가격 원값은 적지 않습니다.
 > 표기: **[관측]** 이번에 잰 값 · **[해석]** 추론 · **[권고]** 팀 결정이 필요한 안.
 > 재현: `uv sync --group research` 후 `agrihungry-ml model-search --stage <baselines|preproc|family|ensembles|intervals|external|final|repro|ops>` (설정 `config/model_search.toml`, 결과는 git 무시되는 `reports/model_search/`).

@@ -1,5 +1,7 @@
 # SCRUM-44 선택·수용 정책 (잠정, 2026-12-03)
 
+> 후속 결과 (2026-12-23 기준): 이 문서는 2026-12-03 시점의 잠정 정책 원문이며 현재 운영 상태가 아닙니다. 이후 서비스 예측 생산자 `service-forecast`가 SCRUM-116에서 만들어졌고([ML PR #38](https://github.com/AgriHungry/agrihungry-ml/pull/38)) 운영 모델은 persistence가 아니라 가격 전용 LightGBM `lgbm-price-v1`입니다. 지원 범위는 양파·사과 5지역에서 14지역 · 12품목 중 166조합(BE `service-actual-v3`)으로 바뀌었고 배추·무는 서비스 대상이 아닙니다([SCRUM-121](scrum121-item-expansion.md)). 예측 구간은 `null`이 아니라 보정하지 않은 10~90% 분위수 범위이며(`prediction_interval` `D1_D7_D14_D28`), `modelVersion`은 모델 이름(`lgbm-price-v1`), `batch_key`는 `<model_version>-<yyyymmdd>`입니다([service-forecast-contract.md](service-forecast-contract.md) 5.1). h는 1·7·14·28 그대로이고 365일 예측은 제공하지 않으며, 7일 신선도 기준은 BE 조회 API가 적용합니다([BE 가격 조회 API 8장](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/price/price-read-api.md)). 모델 선택의 이후 경과는 [SCRUM-115 보충](scrum115-boosting-candidate.md)을 봅니다.
+
 > **상태: 이영후(ML) 범위의 잠정 정책. 변경 가능하며 팀 합의·BE 계약 확정·구현 완료가 아닙니다.**
 > 근거는 [SCRUM-69 모델 비교](scrum69-model-selection.md)(이하 S69)의 기존 실험 결과와 저장소 계약·코드입니다(기준 origin/dev `cfc7d6b`).
 > 실험을 다시 돌리지 않았고 새 수치·예측·ID·코드는 없습니다. 현재 ML 저장소에는 서비스 예측 생산자·적재기가 없으므로

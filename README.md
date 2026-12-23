@@ -2,17 +2,24 @@
 
 AgriHungry 농산물 가격 데이터 수집 준비 및 ML 기반 저장소입니다.
 
-> **현재 범위 (SCRUM-39 진행 중)**
-> - 단건 소스 프로브(`kamis-probe`), 재개 가능한 직렬 표본 수집기(`kamis-collect`), 오프라인
->   정규화·품질 리포트(`kamis-report`)와 MARKET 전용 고정 표본 내보내기(`kamis-freeze-market`)가 있습니다.
->   프로브·수집기는 `--send` 없이는 요청을 보내지 않습니다.
-> - 2026-11-30 표본 수집 run 1개(5지역 × 4품목 × 2022-11-30~2026-11-29, 120건 모두 `000`)를 로컬에서 실행했습니다.
->   **4년 요청 구간을 받았다는 뜻이지 4년 밀집 이력이 아닙니다**(계절 품종). 결과와 고정 표본:
+> **현재 범위 (2026-12-23 기준)**
+> - 서비스 범위: 14개 지역 × 12개 품목에서 성남 바나나·춘천 시금치를 뺀 **166개 지역·품목 조합**(`config/kamis_service_catalog.json`).
+>   품목: 양파, 사과, 바나나, 깐마늘, 당근, 토마토, 고구마, 대파, 시금치, 청양고추, 상추, 팽이버섯.
+> - 운영 일일 배치(매일 10:00 KST, 스케줄·DB 적재는 이 저장소 밖): 수집(`kamis-daily`) → BE 실측 적재 → 가격 이력 CSV →
+>   `service-forecast` → BE 예측 적재. 이 저장소가 담당하는 것은 수집(`kamis-daily`)과 예측 산출물(`service-forecast`)이며,
+>   DB에 쓰는 코드는 없습니다(BE가 산출물 파일을 검증해 적재).
+> - 운영 모델은 `lgbm-price-v1`(가격 전용 LightGBM)입니다. 소매·도매 가격 차 모델 `lgbm-spread-v1`(SCRUM-125)은 코드에 있으나 운영 전환을 보류했고,
+>   SCRUM-127의 세 가지 개선(예년 변화율 특징·예측 폭 줄이기·10~90% 범위 보정)은 모두 채택하지 않아 서비스 모델은 바뀌지 않았습니다.
+>   [docs/scrum127-forecast-improvements.md](docs/scrum127-forecast-improvements.md).
+> - 수집기·정규화기는 가격이 0 이하인 MARKET 행을 유효 관측으로 내지 않고 `QUARANTINE_NONPOSITIVE_PRICE`로 격리합니다(SCRUM-126, PR #43).
+>   원본 행은 `rows.csv`·`quarantine.csv`에 남아 추적할 수 있고 고정 표본(`market_rows.csv`)에서는 빠집니다.
+> - 아래 SCRUM-39 항목은 초기 탐색 기록입니다. 2026-11-30 표본 수집 run 1개(5지역 × 4품목 × 2022-11-30~2026-11-29, 120건 모두 `000`)를
+>   로컬에서 실행했습니다. **4년 요청 구간을 받았다는 뜻이지 4년 밀집 이력이 아닙니다**(계절 품종). 결과와 고정 표본:
 >   [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md). 데이터 파일은 git 무시이며 저장소에 없습니다.
-> - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 최종 지원 품목/`itemId`가 아닙니다.
-> - `forecast-batch`는 그 오프라인 산출물의 로컬 실행 기록(중복 실행·실패·신선도 경계)일 뿐이며 서비스 배치가 아닙니다(SCRUM-72).
-> - 운영 모델·DB 적재는 없습니다. `baseline-compare`는 고정 표본에 대한 오프라인 기준 모델 비교 실험(SCRUM-43/68 탐색)일 뿐이며,
->   모델 선택·학습은 SCRUM-43, 데이터 계약은 SCRUM-40에서 다룹니다.
+> - 표본 카탈로그(`config/kamis_sample_catalog.json`)는 **잠정 탐색 표본**이며 서비스 카탈로그가 아닙니다.
+> - 프로브·수집기(`kamis-probe`, `kamis-collect`)는 `--send` 없이는 요청을 보내지 않습니다(`kamis-daily`, `wholesale-collect`는 항상 요청을 보냅니다).
+> - `forecast-batch`는 오프라인 산출물의 로컬 실행 기록(중복 실행·실패·신선도 경계)일 뿐이며 서비스 배치가 아닙니다(SCRUM-72).
+>   `baseline-compare`·`boosting-compare` 등은 고정 표본에 대한 오프라인 비교 실험(SCRUM-43/68/115 탐색)이며 운영 반영이 아닙니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
 
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
@@ -21,7 +28,12 @@ KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](do
 가격 데이터 계약 — Notion 결정 상태와 저장소 대조: [docs/price-data-contract.md](docs/price-data-contract.md)
 가격 입출력 — BE 병합 스키마와 ML 필드 대응·열린 차이: [docs/price-contract-reconciliation.md](docs/price-contract-reconciliation.md)
 예측 선택·수용 정책(SCRUM-44, 잠정): [docs/scrum44-selection-policy.md](docs/scrum44-selection-policy.md)
-초기 실측 카탈로그·지역×품목 인계(SCRUM-69, 권고·승인 전): [docs/scrum69-actual-catalog-handoff.md](docs/scrum69-actual-catalog-handoff.md)
+초기 실측 카탈로그·지역×품목 인계(SCRUM-69, 1단계 10조합 기록. 현재 서비스 범위는 SCRUM-121): [docs/scrum69-actual-catalog-handoff.md](docs/scrum69-actual-catalog-handoff.md)
+서비스 품목 12종·166조합 선정(SCRUM-121): [docs/scrum121-item-expansion.md](docs/scrum121-item-expansion.md)
+운영용 예측 산출물 계약(`service-forecast`, SCRUM-116): [docs/service-forecast-contract.md](docs/service-forecast-contract.md)
+모델 탐색·부스팅 후보(SCRUM-115): [docs/scrum115-model-search.md](docs/scrum115-model-search.md), [docs/scrum115-boosting-candidate.md](docs/scrum115-boosting-candidate.md)
+도매 가격 차 모델(SCRUM-125, 운영 전환 보류): [docs/scrum125-wholesale-spread-model.md](docs/scrum125-wholesale-spread-model.md)
+예측 개선 시험(SCRUM-127, 모두 기각·서비스 모델 불변): [docs/scrum127-forecast-improvements.md](docs/scrum127-forecast-improvements.md)
 모델 결과 산출물·인수 근거(SCRUM-70): [docs/scrum70-output-evidence.md](docs/scrum70-output-evidence.md)
 1년 주별 틀·신선도 대조(SCRUM-70): [docs/scrum70-year-artifact.md](docs/scrum70-year-artifact.md)
 1년 주별 예측 후보·시간순 검증(SCRUM-70, 채택 안 됨): [docs/scrum70-year-candidate.md](docs/scrum70-year-candidate.md)
@@ -51,7 +63,8 @@ uv는 `.python-version`(3.13)에 맞는 인터프리터로 `.venv`를 만듭니�
 
 ## 인증 정보 입력
 
-KAMIS Open API는 인증 ID(`KAMIS_CERT_ID`)와 인증 키(`KAMIS_CERT_KEY`)가 필요합니다. 현재 단계에서는 필수가 아닙니다.
+KAMIS Open API는 인증 ID(`KAMIS_CERT_ID`)와 인증 키(`KAMIS_CERT_KEY`)가 필요합니다. 요청을 보내는 명령(`kamis-probe --send`, `kamis-collect --send`, `kamis-daily`)에만 필요하고, 계획 출력과 오프라인 명령·`service-forecast`에는 필요 없습니다.
+도매 수집(`wholesale-collect`)은 다른 키 `KMA_SERVICE_KEY`를 환경변수나 `--env-file`로 받습니다.
 
 ```powershell
 Copy-Item .env.example .env.local
@@ -117,6 +130,18 @@ uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-2
   더 길면 연기(종료 5)합니다. 긴 블로킹 대기에 의존하지 말고 연기 후 그 시각 이후에 다시 실행하세요.
 - 세부 규칙: [docs/collection-plan.md](docs/collection-plan.md) 9장.
 
+### 일일 수집 (`kamis-daily`, SCRUM-80)
+
+```powershell
+uv run agrihungry-ml kamis-daily --out-root data/daily   # 인증 필요. 항상 요청을 보냅니다
+```
+
+- 기본 기간은 어제(KST) 하루이며 `--start`/`--end`로 바꿉니다. 서비스 카탈로그의 서비스 조합마다 질의하고(기본 `--catalog config/kamis_service_catalog.json`),
+  `--out-root` 아래 새 run 디렉터리(`runs/`·`processed/`·`reports/`·`frozen/`)에 수집·정규화한 뒤 완료되면 BE가 읽는 MARKET 고정 표본을 만듭니다.
+  이어받기는 없고 다음 날 실행이 다시 수집합니다. stdout은 가격 값 없는 한 줄 JSON입니다.
+- 종료 코드: 0 표본 생성(유효 MARKET 관측 1건 이상), 10 적재할 것 없음, 5 미완료(요청 예산·`Retry-After`), 3 중단·실패, 1 인증 변수 없음, 2 사용법 오류·run 디렉터리 이미 있음.
+- Docker 이미지와 운영 서버 경계: [docs/scrum80-collector-image.md](docs/scrum80-collector-image.md).
+
 ### MARKET 전용 고정 실험 표본 (오프라인)
 
 ```powershell
@@ -132,11 +157,13 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/history_2
 ### 운영용 가격 예측 산출물 (`service-forecast`, SCRUM-116)
 
 ```powershell
-uv run agrihungry-ml service-forecast --history-csv <가격 이력.csv> --base-date 2026-12-10 --out-dir <산출물 폴더>
+uv run agrihungry-ml service-forecast --model lgbm-price-v1 --history-csv <가격 이력.csv> --base-date 2026-12-10 --out-dir <산출물 폴더>
 ```
 
 - 입력 CSV(`source_region_code,product_code,price_date,price`)와 기준일로 서비스 조합(12품목, 166개) × +1·7·14·28일 예측과 10~90% 구간을
-  만들어 `forecast_artifact.json`·`forecast-batch.json`을 씁니다. 모델은 `--model`(기본 `lgbm-spread-v1`: 가격 + 소매·도매 가격 차, `--wholesale-csv`가 없으면 가격 전용)로 바꿔 끼울 수 있습니다.
+  만들어 `forecast_artifact.json`·`forecast-batch.json`을 씁니다. 모델은 `--model`로 고릅니다(`lgbm-price-v1` 가격 전용, `lgbm-spread-v1` 가격 + 소매·도매 가격 차).
+  **코드 기본값은 `lgbm-spread-v1`이지만 운영 배치는 `--model lgbm-price-v1`로 실행합니다**(스프레드 모델은 운영 전환 보류, SCRUM-127 개선은 모두 기각).
+  `lgbm-spread-v1`은 `--wholesale-csv`가 없으면 가격 전용으로 냅니다.
   도매 일 집계는 `uv run agrihungry-ml wholesale-collect --data-dir <폴더> --env-file <키 파일>`(요청 전송)로 만듭니다:
   [docs/scrum125-wholesale-spread-model.md](docs/scrum125-wholesale-spread-model.md).
   내보내기 전 검사에 하나라도 걸리면 파일 없이 종료 코드 4. 계약·검사·종료 코드: [docs/service-forecast-contract.md](docs/service-forecast-contract.md).
@@ -149,7 +176,7 @@ uv run agrihungry-ml boosting-compare --snapshot-dir data/processed/frozen/<snap
 ```
 
 - 조정 구간에서 설정을 고르고 시험 구간을 한 번 채점해 persistence·기준 모델과 같은 공통 표본에서 비교하며 80% 예측구간 포함률도 냅니다.
-  선택 의존성이 없으면 이유를 알리고 종료 코드 6으로 끝납니다. 결과·한계·권고: [docs/scrum115-boosting-candidate.md](docs/scrum115-boosting-candidate.md). 운영 반영 아님.
+  LightGBM·NumPy를 불러올 수 없으면 이유를 알리고 종료 코드 6으로 끝납니다. 결과·한계·권고: [docs/scrum115-boosting-candidate.md](docs/scrum115-boosting-candidate.md). 운영 반영 아님.
 
 ### 기준 모델 비교 실험 (오프라인, opt-in, SCRUM-43/68 탐색용)
 
@@ -247,21 +274,30 @@ uv run pytest
 uv build --wheel
 ```
 
-CI 정의: `.github/workflows/ci.yml` (위 명령 + CLI 스모크 테스트).
+CI 정의: `.github/workflows/ci.yml` (위 명령 + CLI 스모크 테스트 + Docker 이미지 빌드·스모크 테스트, 이미지는 push하지 않음).
 
 ## 디렉터리
 
 ```
 src/agrihungry_ml/
   config.py          # .env.local / 환경변수 로딩 (값은 출력하지 않음)
-  cli.py             # agrihungry-ml 명령
+  cli.py             # agrihungry-ml 명령 진입점·check-config·kamis-probe·check-db-config
   collect_cli.py     # kamis-collect / kamis-report / kamis-freeze-market 명령
-  collection/        # KAMIS 프로브(전송·sanitize), 표본 카탈로그·계획, 재개형 수집기
-  preprocessing/     # KAMIS 정규화·품질 리포트, MARKET 고정 표본 (ML 전처리 미구현)
-config/              # 비밀 아닌 KAMIS 표본 카탈로그 (공식 코드표 근거, 잠정)
-  models/            # 예측 모델 (미구현, SCRUM-43)
+  daily_cli.py       # kamis-daily 명령 (SCRUM-80)
+  service_cli.py     # service-forecast 명령 (SCRUM-116)
+  experiment_cli.py  # 오프라인 비교·산출물 명령 (baseline-compare, boosting-compare, forecast-* 등)
+  handoff_cli.py     # be-handoff 명령
+  wholesale_cli.py   # wholesale-collect 명령 (SCRUM-125)
+  weather_cli.py     # weather-collect 명령 (SCRUM-115 실험)
+  db_config.py       # ML_DB_* 설정 점검 / db_connect.py 읽기 전용 연결 점검
+  collection/        # KAMIS 프로브·수집기·서비스 카탈로그 계획, 도매·기상 수집기
+  preprocessing/     # KAMIS 정규화·품질 리포트, MARKET 고정 표본, 지역 일별 집계
+  models/            # 기준 모델, 부스팅, 서비스 예측(service_forecast.py, service_models.py), 오프라인 산출물
+  research/          # 모델 탐색 연구 코드 (SCRUM-115·127, research 의존성 그룹)
+config/              # 비밀 아닌 카탈로그: 서비스(kamis_service_catalog.json)·표본·도매 품목 대응 등
 tests/               # pytest
-docs/                # 수집 계획, 개발 흐름
+tools/               # 평가·재계산 스크립트 (SCRUM-68·121·125·127)
+docs/                # 수집 계획, 계약, 실험·결정 기록, 개발 흐름
 data/raw/            # 원본 JSON 응답 (로컬 전용, git 무시)
 data/processed/      # 정규화 CSV 등 (로컬 전용, git 무시)
 reports/             # 품질 리포트 (로컬 전용, git 무시)

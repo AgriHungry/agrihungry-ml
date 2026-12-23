@@ -2,6 +2,12 @@
 
 > **상태: 이미지 정의와 진입점을 추가했습니다. 예약 실행·알림·DB 적재·이미지 배포는 이 저장소 밖입니다.**
 > 수집·정규화·동결 로직과 기존 명령의 동작은 바꾸지 않았습니다. 이 작업 중 KAMIS 요청은 0건입니다(테스트는 가짜 전송).
+>
+> 후속 결과 (2026-12-23 기준): 운영 일일 배치는 매일 오전 10시(KST)에 시작해 `kamis-daily` 수집 → BE 실측 적재 → 가격 이력 CSV → `service-forecast`
+> → BE 예측 적재 순서로 이어집니다([BE 가격 조회 API 8절](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/price/price-read-api.md),
+> [BE 예측 적재 1.3](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-122-service-forecast-load.md)). 예약 스크립트는 이 저장소 밖입니다.
+> 이미지는 SCRUM-116부터 `service-forecast`도 실행하므로 LightGBM·NumPy를 포함합니다(2장). 서비스 범위는 SCRUM-121 이후 14지역·12품목·166조합이고(3장 표),
+> 0 이하 가격은 SCRUM-126(PR #43, [`0699fdc`](https://github.com/AgriHungry/agrihungry-ml/commit/0699fdc))부터 수집·정규화에서 격리되어 고정 표본에 들어가지 않습니다(3.2).
 
 ## 1. 목적과 경계
 
@@ -19,8 +25,8 @@ kamis-daily = 수집(kamis_collector.collect, --send 동작)
 ## 2. 이미지
 
 - `Dockerfile`: `python:3.13-slim` 두 단계. 빌드 단계에서 `uv sync --locked --no-dev --no-editable`로 `uv.lock`대로 런타임
-  의존성(`pymysql[rsa]`, `python-dotenv`)과 패키지만 `.venv`에 설치하고, 최종 이미지는 그 `.venv`와 `config/`만 가져옵니다.
-  uv 바이너리·pytest·ruff는 최종 이미지에 없습니다.
+  의존성(`pymysql[rsa]`, `python-dotenv`, SCRUM-116부터 `lightgbm`·`numpy`)과 패키지만 `.venv`에 설치하고, 최종 이미지는 그 `.venv`와 `config/`만 가져옵니다.
+  LightGBM이 쓰는 OpenMP 런타임 `libgomp1`만 `apt`로 더합니다. uv 바이너리·pytest·ruff는 최종 이미지에 없습니다.
 - 작업 디렉터리 `/app`, 사용자 `app`(uid 10001, root 아님). 기본 카탈로그 `config/kamis_service_catalog.json`(SCRUM-41부터. 이전에는 `kamis_sample_catalog.json`)이 상대 경로로 쓰입니다. `config/` 전체가 이미지에 들어가므로 `Dockerfile`·`.dockerignore`는 바꾸지 않았습니다.
 - `ENTRYPOINT ["agrihungry-ml"]`, 기본 인자 `--help`.
 - `.dockerignore`는 허용 목록(`pyproject.toml`, `uv.lock`, `README.md`, `src/`, `config/`)뿐이라 `.env*`, `data/`, `reports/`,
@@ -92,6 +98,10 @@ KAMIS 공식 API 문서(`openapi_list.do?action=detail&boardno=17`)의 소매 �
 `QUARANTINE_OUT_OF_REQUEST_RANGE`로 격리됩니다. 관측이 0인데 이 격리가 1건 이상이면 종료 코드는 10을 유지하되 요약 `reason`에
 `NO_VALID_MARKET_OBSERVATIONS_OUT_OF_REQUEST_RANGE_ROWS_QUARANTINED`를 적어 "행 자체가 없음"과 구분합니다(실패로 올리지 않음: 주말 요청의 정상 동작과 겹치므로).
 
+**0 이하 가격(SCRUM-126, PR #43).** 시장 행의 가격이 0이거나 음수이면 `QUARANTINE_NONPOSITIVE_PRICE`로 격리합니다. 유효 관측도 `-`(결측)도 아니며
+`market_rows.csv`·`market_observations.csv` 어디에도 넣지 않아(BE 적재기가 표본 전체를 거부하지 않도록) 적재 입력에 나타나지 않습니다. 원본 행은 `rows.csv`·`quarantine.csv`에 남고
+요약의 `market_quarantined`·`market_quarantined_by_reason`과 `manifest.json`의 `counts`로 셉니다. 이 격리 때문에 유효 관측이 0이 되면 종료 코드 10입니다.
+
 **argparse 오류**(형식이 틀린 `--start`/`--end`, 필수 `--out-root` 누락)는 argparse 동작대로 stdout이 비고 종료 코드 2입니다. 요약 JSON이 없습니다.
 
 ### 3.3 출력과 산출물
@@ -128,7 +138,7 @@ run 폴더는 실행마다 새로 만들고, 네 폴더 중 하나라도 이미 
 ## 5. 알려진 한계
 
 - KAMIS가 전날 값을 몇 시에 공표하는지 확인하지 못했습니다. 아침 일찍 실행하면 어제 행이 아직 없어 10(행 0건)이 될 수 있고,
-  그 경우 다음 날 실행이 같은 날짜를 다시 받습니다(DB 최신일 기준 구간). 실행 시각은 예약 쪽 결정입니다.
+  그 경우 다음 날 실행이 같은 날짜를 다시 받습니다(DB 최신일 기준 구간). 실행 시각은 예약 쪽 결정입니다. (후속: 운영 실행 시각은 오전 10시 KST입니다. 공표 시각 자체는 여전히 확인하지 못했습니다.)
 - 이미 적재한 과거 값이 KAMIS에서 정정되더라도 반영하지 않습니다(어제 이후 구간만 수집).
 - 예약·알림·잠금·로그 보관·DB 적재·이미지 배포는 이 저장소 밖입니다.
 - 이 장비에서는 Docker 데몬이 꺼져 있어 이미지 빌드를 실행하지 못했습니다. 빌드와 `--help`·인증 없음 종료 코드 확인은 CI가 합니다.

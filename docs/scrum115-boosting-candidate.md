@@ -1,5 +1,7 @@
 # SCRUM-115 부스팅 예측 후보와 persistence 비교 (2026-12-09)
 
+> 후속 결과 (2026-12-23 기준): 아래 "persistence 유지" 권고와 "운영 반영이 아닙니다"는 2026-12-09 시점의 기록입니다. 이 가격 전용 LightGBM은 SCRUM-116에서 `lgbm-price-v1`로 구현돼([ML PR #38](https://github.com/AgriHungry/agrihungry-ml/pull/38), [service-forecast-contract.md](service-forecast-contract.md)) 운영 모델이 됐고 지금도 같은 모델입니다. 학습·예측 대상은 양파·사과 28시리즈에서 12품목 166시리즈로 확대됐으며([SCRUM-121](scrum121-item-expansion.md)), 운영 응답에는 8장 시점의 `null`이 아니라 보정하지 않은 10~90% 분위수 구간이 들어갑니다. 이후 도매 스프레드 모델 `lgbm-spread-v1`(SCRUM-125, [기록](scrum125-wholesale-spread-model.md))은 구현만 하고 운영에 전환하지 않았고, 예측 폭 줄이기·예년 변화율 특징·구간 보정(SCRUM-127, [기록](scrum127-forecast-improvements.md))은 모두 채택하지 않았습니다. 날씨 모델은 서비스에 넣지 않았습니다.
+
 > **상태: 오프라인 학습·비교 결과와 권고. 운영 반영이 아닙니다.** `forecast-artifact`·`forecast-batch` 형식, 일일 배치, BE 적재, 운영 산출물은 바꾸지 않았습니다.
 > 승인된 수용 기준(허용 WAPE·최소 표본)은 없으므로([S44](scrum44-selection-policy.md)) 이 문서는 기준을 만들지 않고 수치와 권고만 냅니다.
 > 표기: **[관측]** 이번에 잰 값 · **[해석]** 추론 · **[권고]** 팀 결정이 필요한 안. 가격 원값은 적지 않습니다(집계 지표만).

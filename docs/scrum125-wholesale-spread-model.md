@@ -1,5 +1,7 @@
 # SCRUM-125 도매 일일 수집과 `lgbm-spread-v1`
 
+> 후속 결과 (2026-12-23 기준): 1장의 "서비스 기본 모델을 `lgbm-spread-v1`로 바꿨습니다"는 ML 코드의 `service-forecast --model` 기본값(`DEFAULT_MODEL`)이며, 운영 배치는 이 모델로 전환하지 않았습니다. 2026-12-11 결정은 "운영 첫 예측은 가격 전용 `lgbm-price-v1`"이었고(12품목 점수 0.9680 대 0.9669가 구별되지 않고 스프레드는 도매 일일 수집이 추가로 필요하기 때문), 2026-12-23 운영 공개 API의 `modelVersion`도 `lgbm-price-v1`입니다(운영 지정 방법은 [service-forecast-contract.md](service-forecast-contract.md)). 따라서 8장의 `batch_key` 변경(`lgbm-spread-v1-<yyyymmdd>`)과 9장의 "BE가 새 `model_version`을 받는지 미확인"은 운영에 적용되지 않았습니다. 도매 수집(`wholesale-collect`)과 스프레드 모델 코드는 저장소에 남아 있고 새 9품목의 도매 이력이 쌓인 뒤 다시 평가할 대상입니다. 이후 SCRUM-127([기록](scrum127-forecast-improvements.md))도 도매 사용을 보류하고 가격 전용 모델에서 시험했습니다. 운영 적용 결정의 근거는 [Jira SCRUM-125](https://rhrudals312.atlassian.net/browse/SCRUM-125) 2026-12-11 댓글입니다(팀 워크스페이스).
+
 > 작업·수집일 2026-12-11. 가격 원값은 이 문서에 없습니다(집계 점수만).
 > 표기: **[관측]** 이번에 잰 값 · **[선택]** 이 작업에서 정한 것 · **미확인**.
 

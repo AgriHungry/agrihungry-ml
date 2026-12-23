@@ -4,6 +4,11 @@
 > 따라 바뀔 수 있습니다. 2026-11-30에 5지역 × 4품목 × 4년 표본 수집 run 1개(120건, 모두 `000`)를 실행하고
 > 커버리지를 측정했으며 MARKET 전용 고정 실험 표본을 만들었습니다: [scrum39-sample-findings.md](scrum39-sample-findings.md).
 > 최종 지원 목록·운영 DB·인증 검증 완료를 뜻하지 않습니다.
+>
+> 후속 결과 (2026-12-23 기준): 아래 SCRUM-39 탐색 표본(5지역 × 4품목)의 수치는 그대로이고, 서비스 수집은 14지역 × 12품목에서 성남 바나나·춘천 시금치를 뺀
+> 166조합으로 `kamis-daily`가 맡아 매일(운영 배치 10:00 KST) 수집합니다([근거](scrum121-item-expansion.md), 3.2의 서비스 수집 카탈로그).
+> 모델 선택·학습은 SCRUM-115·116에서 이뤄져 운영 모델은 `lgbm-price-v1`입니다([근거](service-forecast-contract.md)). 0 이하 시장 가격은 수집 단계에서 격리합니다
+> (SCRUM-126, [PR #43](https://github.com/AgriHungry/agrihungry-ml/pull/43), 9장). DB 적재는 이 저장소가 아니라 BE가 ML이 만든 표본·산출물 파일을 읽어 합니다.
 
 ## 1. 일정과 범위
 
@@ -89,7 +94,7 @@
 | 정규화 CSV (rows/observations/quarantine) | `data/processed/kamis_runs/<run>/` | 원본 코드·단위·시장·행 종류 보존 |
 | 실험 표본 메타데이터·체크섬 | `data/processed/kamis_runs/<run>/sample_metadata.json` | 입력 산출물 SHA-256 + 출력 체크섬 |
 | 품질 리포트 | `reports/kamis_runs/<run>/quality.{csv,json,md}` | 7장 항목 |
-| 고정 MARKET 실험 표본 | `data/processed/frozen/<snapshot>/` (`kamis-freeze-market`) | 요청 구간 안 시장 행(null 포함)·유효 시장 관측·manifest. 평균·평년·구간 밖 제외, 한 번만 쓰고 덮어쓰지 않음 |
+| 고정 MARKET 실험 표본 | `data/processed/frozen/<snapshot>/` (`kamis-freeze-market`) | 요청 구간 안 시장 행(null 포함)·유효 시장 관측·manifest. 평균·평년·구간 밖·0 이하 가격 시장 행 제외, 한 번만 쓰고 덮어쓰지 않음 |
 | 코드/단위 카탈로그 | `config/kamis_sample_catalog.json` (추적) | 공식 코드표 근거, 비밀 없음, 잠정 |
 
 - 원본 데이터와 ML 전처리·결측 보간 결과를 **분리**합니다.
@@ -199,7 +204,7 @@ checkpoint·무결성
 - 실제 001/200/900 응답 구조와 연도를 넘는 요청의 응답은 미관측. 과거 구간·무·양파·강릉·전주·포항 응답은 4년 run에서 관측했습니다
   ([kamis-source-contract.md](kamis-source-contract.md) 8장). 하루 요청에서 원본이 구간을 넓혀 돌려준 사례가 있어(같은 문서 8.2)
   날짜를 요청 구간으로 검사하는 규칙이 필요합니다.
-- 과거 보존 기간·쿼터·평균/평년 공식 정의·반올림 규칙 미확인. 공유 MySQL upsert는 이후 작업입니다.
+- 과거 보존 기간·쿼터·평균/평년 공식 정의·반올림 규칙 미확인. DB 적재는 이 저장소에 없고 BE가 표본 파일을 읽어 합니다(SCRUM-72).
 
 ## 10. 결과 판단
 

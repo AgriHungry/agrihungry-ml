@@ -1,5 +1,7 @@
 # SCRUM-71 ML → BE 배치 산출물 인계 계약 v1 (`scrum71-be-handoff-v1`)
 
+> 후속 결과 (2026-12-23 기준): 이 계약은 2026-12-05(v1)~12-07(v2) 시점의 "BE local/test 검증 전용" 기록이며 SCRUM-71·72는 Jira에서 완료됐습니다. 이후 운영에서는 매일 10:00(KST) 배치가 실측(`kamis-daily`)을 적재하고 이어서 예측(`service-forecast`)을 만들어 적재합니다. 예측 산출물은 이 문서 10장의 v2 머리(`agrihungry-forecast-batch-v2`, 키 10개)를 그대로 쓰고 본문은 `agrihungry-service-forecast-v1`(`SERVICE_REFERENCE`)입니다([service-forecast-contract.md](service-forecast-contract.md), [BE 예측 적재 기록](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/verification/SCRUM-122-service-forecast-load.md)). 52주 후보는 계속 계약에 포함되지 않습니다. `be-handoff` 명령과 합성 입력 기본값은 검증용으로 남아 있습니다.
+
 > **상태: BE local/test 검증 전용. 팀 승인 없음, 서비스 계약 아님.** 기본 입력(`--snapshot-dir` 없음)은 합성 자료입니다. 실제 KAMIS
 > 장기 표본에서 파생한 1단계 부분 표본의 로컬 공동 검증(BE `origin/dev` `a6987dc`)은 9장에 있습니다.
 > 운영 ID·운영 배치 키·서비스 실측 공급·DB 적재기를 만들지 않았고 BE 저장소를 바꾸지 않았습니다. 52주 후보(`NOT_ACCEPTED`)는 이 계약에

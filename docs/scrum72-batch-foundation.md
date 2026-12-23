@@ -4,6 +4,13 @@
 > 1년·주별 예측은 **미검증**입니다. 이 문서의 기록 형식은 ML 로컬 도구의 동작이며 BE 계약이나 팀 결정이 아닙니다.
 > 작성 Claude Code (Orca task_540ec4802235) · 브랜치 `feat/SCRUM-72-batch-foundation`, 기준 origin/dev `b247450`.
 > KAMIS·외부 가격 API 호출 0, DB·서버 연결 0, R2 접근 0, 표본 읽기 전용, Jira·Notion·BE 저장소는 읽기만 함.
+>
+> 후속 결과 (2026-12-23 기준): 이 문서의 "서비스 예측 배치·DB 적재·스케줄러 없음"은 2026-12-03 상태입니다. 현재 운영 일일 배치는 오전 10시(KST)에 `kamis-daily` 수집 → BE 실측 적재 →
+> `service-forecast`(SCRUM-116, 166조합 × +1·7·14·28일) → BE 예측 적재 순서로 돌고, DB 쓰기는 ML이 아니라 BE 일회성 적재기가 합니다
+> ([수집 이미지](scrum80-collector-image.md), [예측 산출물 계약](service-forecast-contract.md), [BE 예측 적재](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-122-service-forecast-load.md)).
+> `forecast-batch`(이 문서)는 오프라인 산출물용 로컬 실행 기록으로 남아 있으며 서비스 경로가 아닙니다. 6장의 `batch_key`·`model_version`·`prediction_interval`은 서비스 경로에서
+> 정해졌습니다(`batch_key` = `<model_version>-<yyyymmdd(기준일)>`, `model_version` = 모델 이름, `prediction_interval` = `D1_D7_D14_D28`, [예측 산출물 계약 5.1](service-forecast-contract.md)).
+> 아래 본문과 표는 2026-12-03 기록이며 바꾸지 않았습니다.
 
 ## 1. 착수 전에 확인한 기존 작업
 

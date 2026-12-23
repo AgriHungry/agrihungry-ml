@@ -11,6 +11,12 @@
 > `V202612011700__create_price.sql`(7개 테이블)과 `docs/db/price.md`가 병합됐습니다. 그 스키마는 **팀 확정 계약이 아니며**(BE 문서 스스로 명시),
 > 그 마이그레이션·문서는 ML 계정·GRANT를 만들지 않고, ML 저장소에는 적재기 구현이 없습니다(코드 검토 기준. 실제 DB의 계정·행은 확인하지 않음). ML 필드 대응과 열린 차이는 [price-contract-reconciliation.md](price-contract-reconciliation.md)를 보십시오.
 
+> 후속 결과 (2026-12-23 기준): 운영에서는 ML이 DB에 직접 쓰지 않습니다. 운영 서버(EC2 1대, Docker)에서 ML 이미지가 수집·예측 산출물 파일(실측 고정 표본, `forecast-batch.json`·`forecast_artifact.json`)을 만들고
+> BE의 일회성 적재 실행이 그 파일을 검증해 DB에 넣습니다([BE 실측 적재 SCRUM-72](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-72-be-batch-load.md),
+> [BE 예측 적재 SCRUM-122](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-122-service-forecast-load.md), ML 쪽 경계 [scrum80-collector-image.md](scrum80-collector-image.md) 1장).
+> 그래서 아래 4장의 ML 적재기(4-4~6) 계획은 구현하지 않았고, 이 저장소의 DB 관련 코드는 `check-db-config`(`--connect` 포함)뿐입니다. ML 전용 DB 계정(4-2)의 실제 생성 여부는 확인하지 않았습니다.
+> 아래 2·5장은 2026-11-30~12-02 시점 기록입니다.
+
 ## 1. 정해진 방향 (사용자 선택, Notion 15·21 반영)
 
 - 지금은 **각자 자기 PC의 localhost**에서 개발합니다. 한 사람의 `localhost:3306`은 다른 사람 PC에서 닿지 않습니다.
