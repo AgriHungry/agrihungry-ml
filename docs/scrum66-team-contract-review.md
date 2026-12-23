@@ -1,5 +1,7 @@
 # SCRUM-66 교차 검토 — 병합된 ML 어댑터 매핑(PR #16) × BE 가격 스키마(PR #15)
 
+> 이후 변경 (2026-12-23): 본문의 시장 관측일 갱신 제안(LEAST/GREATEST)과 `-` 포함 여부(A2)는 BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`가 `price_source_market`의 두 관측일 컬럼을 삭제해 해당 없음입니다.
+>
 > 후속 결과 (2026-12-23 기준): 이 검토는 2026-12-02 시점 기록이며 SCRUM-66·SCRUM-40은 Jira에서 완료됐습니다. 5장의 미결 가운데 공통 `itemId`는 BE `price_item`이 ID 원본으로 정해졌고(D17), 제공 지역·품목은 BE 버전 목록 `service-actual-v3`(14지역 · 12품목 중 166조합, 승인 2026-12-11)로 관리합니다([BE 가격 조회 API 0.2](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/price/price-read-api.md)). `model_version`은 모델 이름(`lgbm-price-v1`), `batch_key`는 `<model_version>-<yyyymmdd>`, 간격 라벨은 `D1_D7_D14_D28`로 정해져 운영에 적재됩니다([service-forecast-contract.md](service-forecast-contract.md) 5.1). F3이 지적한 0 이하 MARKET 가격은 SCRUM-126에서 정규화 단계의 `QUARANTINE_NONPOSITIVE_PRICE`로 격리되어 고정 표본에 들어가지 않습니다([ML PR #43](https://github.com/AgriHungry/agrihungry-ml/pull/43)).
 
 > **이 문서가 하는 일:** 팀원이 병합한 ML PR #16의 `docs/price-db-adapter-mapping.md`(이하 **매핑 문서**)를 BE PR #15
