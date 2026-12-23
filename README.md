@@ -22,6 +22,7 @@ AgriHungry 농산물 가격 데이터 수집과 ML 가격 예측 저장소입니
 >   `baseline-compare`·`boosting-compare` 등은 고정 표본에 대한 오프라인 비교 실험(SCRUM-43/68/115 탐색)이며 운영 반영이 아닙니다.
 > - `check-config`는 환경변수 **존재 여부만** 확인하며 인증 정보가 유효한지 검증하지 않습니다.
 
+활용 데이터셋(출처·범위·열 정의·품질 규칙·재수집): [docs/dataset.md](docs/dataset.md)
 수집 계획: [docs/collection-plan.md](docs/collection-plan.md) (잠정안)
 SCRUM-39 수집 결과·고정 표본: [docs/scrum39-sample-findings.md](docs/scrum39-sample-findings.md)
 KAMIS 원본 계약(프로브 확인 사실): [docs/kamis-source-contract.md](docs/kamis-source-contract.md)
