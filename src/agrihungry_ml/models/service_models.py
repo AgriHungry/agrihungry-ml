@@ -3,7 +3,8 @@
 The production path does not know which model produces the numbers. A model is anything with
 
 * ``name``: the ``model_version`` of the artifact and the prefix of the ``batch_key``;
-* ``evaluation_id``: the fixed evidence label the v2 header points to;
+* ``evaluation_id``: the fixed evidence label the v2 header points to
+  (both are taken from ``ModelOutput.recorded_as`` when another model made every forecast);
 * ``run(history, base_date=, lag=)``: train on ``history`` and forecast every series for the four
   horizons, returning point / lower / upper per series and horizon (``lower`` and ``upper`` both
   ``None`` for a model without an interval).
@@ -67,6 +68,8 @@ class ModelOutput:
     skipped: dict[SeriesRef, str]  # series without a forecast -> one of SKIP_REASONS
     info: dict[str, Any]  # goes to the artifact's ``model`` section
     interval: dict[str, Any] | None  # ``interval`` section; ``None`` = the model has no interval
+    # Set when every forecast is another model's: the artifact is recorded under that model.
+    recorded_as: ServiceModel | None = None
 
 
 class ServiceModel(Protocol):
@@ -358,7 +361,8 @@ class LgbmSpreadV1:
 
     Wholesale problems never fail a run: a missing or unusable file, or no mapped item with a
     price in the last ``MAX_REUSE_DAYS`` days and ``MIN_HISTORY_DAYS`` of history, gives the
-    price-only forecast for every series; a single such item gives it for its series. Settlements
+    price-only forecast for every series; a single such item gives it for its series. When every
+    series is price-only, the artifact is recorded as ``lgbm-price-v1``. Settlements
     dated after ``min(base_date - wholesale_lag, information cutoff)`` never reach a feature.
     """
 
@@ -411,6 +415,11 @@ class LgbmSpreadV1:
         fit = _fit_and_forecast(
             history, base_date=base_date, lag=lag, fields=self.config_fields, spread=spread
         )
+        # Without the spread the forecasts are exactly lgbm-price-v1's: record them as such.
+        recorded_as = None
+        if spread is None:
+            recorded_as = LgbmPriceV1()
+            wholesale = {**wholesale, "requested_model_version": self.name}
         info = {
             "name": "lgbm_log_ratio_price_spread",
             "description": "lgbm-price-v1 plus the retail-wholesale spread of Seoul-Garak "
@@ -418,7 +427,7 @@ class LgbmSpreadV1:
             **fit.info,
             "wholesale": wholesale,
         }
-        return ModelOutput(fit.forecasts, fit.skipped, info, dict(LGBM_INTERVAL))
+        return ModelOutput(fit.forecasts, fit.skipped, info, dict(LGBM_INTERVAL), recorded_as)
 
     def _prepare(
         self,

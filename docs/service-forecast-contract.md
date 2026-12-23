@@ -31,7 +31,7 @@ docker run --rm --network none --memory 1g -v <호스트 폴더>:/data agrihungr
 | `--base-date` | 오늘(Asia/Seoul) | 예측을 만드는 날. 타깃일 = 기준일 + h |
 | `--lag` | 1 | 가용 지연. **정보 기준일 = 기준일 − lag**, 이 날짜 이하의 가격만 씁니다(기존 규칙과 같음) |
 | `--generated-at` | 지금(KST) | `YYYY-MM-DDTHH:MM:SS`, offset 없음. 테스트·재현 때 고정 |
-| `--model` | `lgbm-spread-v1`(코드 기본값. 운영은 `lgbm-price-v1`로 지정) | 모델 구현(`lgbm-price-v1`·`lgbm-spread-v1`). 이름이 곧 `model_version`이고 `batch_key`의 앞부분 |
+| `--model` | `lgbm-spread-v1`(코드 기본값. 운영은 `lgbm-price-v1`로 지정) | 모델 구현(`lgbm-price-v1`·`lgbm-spread-v1`). 이름이 곧 `model_version`이고 `batch_key`의 앞부분(예외: `lgbm-spread-v1`이 전 시리즈 가격 전용이면 `lgbm-price-v1`로 기록, 3.2) |
 | `--wholesale-csv` | (없음) | `wholesale-collect`의 `wholesale_daily.csv`([SCRUM-125](scrum125-wholesale-spread-model.md)). 없거나 못 쓰면 **가격 전용으로 산출물을 냅니다**. `lgbm-price-v1`은 읽지 않음 |
 | `--wholesale-lag` | 1 | 도매 가용 지연(일). 도매 기준일 = min(기준일 − 이 값, 정보 기준일) |
 | `--wholesale-mapping` | `config/wholesale_items.json` | 품목 대응과 모델 사용 품목 |
@@ -47,7 +47,7 @@ docker run --rm --network none --memory 1g -v <호스트 폴더>:/data agrihungr
 | 4 | **내보내기 전 검사 실패 — 산출물 없음** | `CHECK_FAILED` |
 | 6 | LightGBM·NumPy를 불러올 수 없음(예: OpenMP 라이브러리 없음) | `DEPENDENCY_MISSING` |
 
-stdout 한 줄 JSON 키: `command, status, reason, model_version, base_date, batch_key, series_total, series_with_predictions, series_missing, prediction_points, forecast_sha256, elapsed_seconds, peak_memory_mb, wholesale_status, series_by_route, exit_code`(해당 없는 값은 `null`). `reason`은 고정 코드(4·5장 목록)이며 입력 값을 인용하지 않습니다. 입력 오류는 stderr에 `error: <코드> (line N)`으로 줄 번호를 냅니다.
+stdout 한 줄 JSON 키: `command, status, reason, model_version, requested_model_version, base_date, batch_key, series_total, series_with_predictions, series_missing, prediction_points, forecast_sha256, elapsed_seconds, peak_memory_mb, wholesale_status, series_by_route, exit_code`(해당 없는 값은 `null`). `requested_model_version`은 `--model`로 고른 이름이고, 산출물을 쓴 실행의 `model_version`·`batch_key`는 머리에 기록한 값입니다(3.2에 해당하면 두 이름이 다름. 산출물을 쓰지 못한 실행의 `model_version`은 `--model` 값). `reason`은 고정 코드(4·5장 목록)이며 입력 값을 인용하지 않습니다. 입력 오류는 stderr에 `error: <코드> (line N)`으로 줄 번호를 냅니다.
 
 같은 `--out-dir`에 다시 실행하면 내용이 같을 때 `UNCHANGED`(파일 불변), 다르면 덮어쓰지 않고 `OUTPUT_CONFLICT`(3). 본문을 먼저, 머리를 **나중에** 씁니다(머리가 있으면 완성된 산출물).
 
@@ -71,6 +71,8 @@ stdout 한 줄 JSON 키: `command, status, reason, model_version, base_date, bat
 - 도매 자료의 지연·누락 규칙(마지막 도매가 재사용 7일, 품목·전체 가격 전용 전환)은 [SCRUM-125 5장](scrum125-wholesale-spread-model.md#5-수집-공백-규칙). **도매 문제로는 종료 3·4가 나지 않습니다.** 스프레드 결과가 7장 검사에 실패하면 가격 전용으로 다시 계산해 같은 검사를 받습니다.
 - `evaluation_id` = `scrum125-spread-cv9-20240301-20260531`(교차검증 근거: [SCRUM-125 6장](scrum125-wholesale-spread-model.md#6-교차검증)).
 - 본문 `model.wholesale`: `status`(`OK`, `NOT_PROVIDED`, `FILE_UNUSABLE`, `NO_USABLE_ITEM`, `MAPPING_…`, `UNEXPECTED_…`, `SPREAD_FAILED_CHECK_…`), `lag_days`, `cutoff`, `max_reuse_days`, `rows_used`, `lines_skipped`, `used_rows_sha256`, `items{품목: last_day, age_days, history_days, route}`, `series_by_route`. BE가 검사하는 머리 10개 키와 `series[]`의 모양은 그대로입니다(본문 `model`은 설명용). 같은 `--out-dir`에 다른 도매 값으로 다시 실행하면 `OUTPUT_CONFLICT`입니다.
+- **기록하는 이름(SCRUM-175):** **모든 시리즈가 가격 전용**인 실행(`series_by_route`가 `PRICE_ONLY_ALL`뿐: 도매 CSV 없음, 도매 준비 실패·예외, 검사 실패 뒤 재계산)은 예측값이 같은 입력의 `lgbm-price-v1`과 같으므로 머리의 `model_version`·`evaluation_id`·`batch_key`와 본문 `model_version`을 `lgbm-price-v1`의 값으로 씁니다. 이때만 본문 `model.wholesale.requested_model_version` = `lgbm-spread-v1`이 생기고, stdout의 `requested_model_version`과 `model_version`이 다릅니다. 본문 `model.name`은 `lgbm_log_ratio_price_spread` 그대로입니다(요청한 모델의 설명). **일부 시리즈만** 가격 전용인 실행은 `lgbm-spread-v1`로 기록합니다.
+  - 따라서 같은 기준일의 `lgbm-price-v1` 실행과 `batch_key`가 같아질 수 있습니다. 두 본문은 `model` 절이 달라 `forecast_sha256`이 다르고, 같은 `--out-dir`에 쓰면 `OUTPUT_CONFLICT`입니다. 서로 다른 폴더의 산출물을 둘 다 BE에 적재할 때 BE가 같은 `batch_key`를 어떻게 처리하는지는 이 계약이 정하지 않습니다(**미확인**).
 
 ### 3.3 `lgbm-price-v2` — 추가하지 않음 (SCRUM-127)
 
@@ -119,7 +121,7 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | `artifact_schema` | `2` |
 | `artifact_id` | `agrihungry-forecast-batch-v2` |
 | `batch_key` | `<model_version>-<yyyymmdd(기준일)>` 예: `lgbm-price-v1-20261210`. 1~64자 `[A-Za-z0-9][A-Za-z0-9._-]*` |
-| `model_version` | 모델 이름. 예: `lgbm-price-v1`(같은 규칙) |
+| `model_version` | 예측을 만든 모델 이름. 예: `lgbm-price-v1`(같은 규칙, 예외는 3.2) |
 | `generated_at` | KST, offset 없음, `YYYY-MM-DDTHH:MM:SS` |
 | `base_date` | `YYYY-MM-DD` |
 | `prediction_interval` | `D1_D7_D14_D28`(기존 배치 라벨 유지) |
@@ -198,7 +200,7 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 
 ## 9. 한계
 
-- **알려진 한계: `model_version`만으로는 가격 전용 전환을 알 수 없습니다.** `lgbm-spread-v1`은 도매 데이터 준비가 실패하거나 `--wholesale-csv`가 없으면 가격 전용 예측으로 바뀌지만 산출물의 `model_version`·`evaluation_id`는 spread 그대로입니다. 실제 상태는 산출물의 `model.wholesale.status`와 표준 출력의 `wholesale_status`에서 확인합니다.
+- **알려진 한계: `model_version`만으로는 일부 가격 전용 전환을 알 수 없습니다.** `lgbm-spread-v1`은 전 시리즈가 가격 전용이면 `lgbm-price-v1`로 기록하지만(3.2), 일부 품목만 가격 전용으로 바뀐 실행은 `lgbm-spread-v1`로 남습니다. 시리즈 구성은 산출물의 `model.wholesale.series_by_route`·`items`와 표준 출력의 `series_by_route`에서 확인합니다.
 - **정확도 보증 없음.** 일부 지역(춘천 등)·품목·h에서 persistence보다 나쁩니다(8장). SCRUM-115의 권고는 "운영 기본은 persistence 유지"였고 이 산출물은 그와 별개로 사용자 결정에 따른 참고 제공입니다.
 - **4지역(성남 3112·고양 3138·용인 3145·천안 3411)은 이력이 짧습니다**(KAMIS 값이 2023-07부터). 이 지역들의 지역 효과는 시리즈당 200~350일의 학습 라벨로 추정됩니다. 운영 DB는 2022-11-30(이 4지역은 2023-07)부터 어제까지 시리즈당 620~975행입니다.
 - **구간은 보정되지 않았습니다**(`calibrated=false`). 명목 80%에 대해 양파 70~78%, 사과 79~84% 포함(8장). 구간이 점을 포함하도록 넓히는 규칙이 있어 실제 포함률은 약간 높을 수 있으나 측정하지 않았습니다.
@@ -222,5 +224,5 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 2. `batch_key`·`model_version`은 1~64자 `[A-Za-z0-9][A-Za-z0-9._-]*`, `generated_at`은 KST offset 없음.
 3. 본문 `series[]`는 서비스 조합 수(현재 166)만큼이며 개수를 고정값으로 가정하지 마세요. `predictions`가 비어 있을 수 있습니다(사유 `internal_no_result_reason`). 한 시리즈는 4 h 전부 또는 0개.
 4. `lower_bound`·`upper_bound`는 둘 다 숫자이거나 둘 다 `null`(구간 없는 모델). 숫자일 때 `lower ≤ predicted ≤ upper`가 보장됩니다.
-5. `status`가 `SERVICE_REFERENCE`인 값을 "정확도 보증이 아닌 참고용"으로 취급하세요. 운영 배치의 `model_version`은 `lgbm-price-v1`이며(`batch_key`도 이 이름으로 시작), `--model`을 생략한 실행(코드 기본값)은 `lgbm-spread-v1`을 냅니다. 모델이 바뀌면 `batch_key`가 달라집니다.
+5. `status`가 `SERVICE_REFERENCE`인 값을 "정확도 보증이 아닌 참고용"으로 취급하세요. 운영 배치의 `model_version`은 `lgbm-price-v1`이며(`batch_key`도 이 이름으로 시작), `--model`을 생략한 실행(코드 기본값)은 `lgbm-spread-v1`을 냅니다(전 시리즈가 가격 전용이면 `lgbm-price-v1`, 3.2). 기록하는 모델 이름이 다르면 `batch_key`가 다릅니다.
 6. 종료 코드 4·3이면 산출물이 없습니다. 이전 날짜의 성공 배치를 쓸지는 BE·배치 정책에 속합니다(이 계약은 정하지 않음).
