@@ -2,12 +2,14 @@
 
 AgriHungry 농산물 가격 데이터 수집과 ML 가격 예측 저장소입니다.
 
-> **현재 범위 (2026-12-23 기준)**
+> **현재 범위 (2026-12-24 기준)**
 > - 서비스 범위: 14개 지역 × 12개 품목에서 성남 바나나·춘천 시금치를 뺀 **166개 지역·품목 조합**(`config/kamis_service_catalog.json`).
 >   품목: 양파, 사과, 바나나, 깐마늘, 당근, 토마토, 고구마, 대파, 시금치, 청양고추, 상추, 팽이버섯.
 > - 운영 일일 배치(매일 10:00 KST, 스케줄·DB 적재는 이 저장소 밖): 수집(`kamis-daily`) → BE 실측 적재 → 가격 이력 CSV →
 >   `service-forecast` → BE 예측 적재. 이 저장소가 담당하는 것은 수집(`kamis-daily`)과 예측 산출물(`service-forecast`)이며,
 >   DB에 쓰는 코드는 없습니다(BE가 산출물 파일을 검증해 적재).
+> - 2026-12-24 아침 기준 실제 가격은 2026-12-18까지 적재돼 있습니다. 2026-12-22부터 KAMIS가 `periodRetailProductList` 요청에 HTTP 500을
+>   돌려줘 수집이 첫 질의에서 멈춥니다. 예측 배치는 매일 돌고 있습니다.
 > - 운영 모델은 `lgbm-price-v1`(가격 전용 LightGBM)입니다. 소매·도매 가격 차 모델 `lgbm-spread-v1`(SCRUM-125)은 코드에 있으나 운영 전환을 보류했고,
 >   SCRUM-127의 세 가지 개선(예년 변화율 특징·예측 폭 줄이기·10~90% 범위 보정)은 모두 채택하지 않아 서비스 모델은 바뀌지 않았습니다.
 >   [docs/scrum127-forecast-improvements.md](docs/scrum127-forecast-improvements.md).
@@ -151,7 +153,7 @@ uv run agrihungry-ml kamis-report --run-dir data/raw/kamis_runs/pilot-20261031-2
 ### 일일 수집 (`kamis-daily`, SCRUM-80)
 
 ```powershell
-uv run agrihungry-ml kamis-daily --out-root data/daily   # 인증 필요. 항상 요청을 보냅니다
+uv run agrihungry-ml kamis-daily --out-root data/raw/daily   # 인증 필요. 항상 요청을 보냅니다
 ```
 
 - 기본 기간은 어제(KST) 하루이며 `--start`/`--end`로 바꿉니다. 서비스 카탈로그의 서비스 조합마다 질의하고(기본 `--catalog config/kamis_service_catalog.json`),
