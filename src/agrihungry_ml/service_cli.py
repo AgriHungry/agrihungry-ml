@@ -58,7 +58,9 @@ def add_parser(subparsers: Any) -> None:
         "--model",
         choices=sorted(MODELS),
         default=DEFAULT_MODEL,
-        help=f"Model implementation; its name is the model_version (default: {DEFAULT_MODEL}).",
+        help="Model implementation; its name is the model_version, except that lgbm-spread-v1 "
+        "with every series price-only is recorded as lgbm-price-v1 "
+        f"(default: {DEFAULT_MODEL}).",
     )
     p.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     p.add_argument(
@@ -86,6 +88,7 @@ def _emit(code: int, status: str, base: dict[str, Any], **extra: Any) -> int:
         "status": status,
         "reason": None,
         "model_version": None,
+        "requested_model_version": None,
         "base_date": None,
         "batch_key": None,
         "series_total": None,
@@ -133,6 +136,7 @@ def _run(args: argparse.Namespace, base: dict[str, Any], started: float) -> int:
 
     base_date = args.base_date or datetime.now(KST).date()
     base.update({"base_date": base_date.isoformat(), "model_version": args.model})
+    base["requested_model_version"] = args.model
     if args.lag < 1:
         print("error: LAG_MUST_BE_POSITIVE", file=sys.stderr)
         return _emit(EXIT_USAGE, "USAGE_ERROR", base, reason="LAG_MUST_BE_POSITIVE")
@@ -180,6 +184,7 @@ def _run(args: argparse.Namespace, base: dict[str, Any], started: float) -> int:
         EXIT_OK,
         "CREATED" if result.written.created else "UNCHANGED",
         base,
+        model_version=result.written.header["model_version"],
         batch_key=result.written.header["batch_key"],
         series_total=summary["series"],
         series_with_predictions=summary["series_with_predictions"],

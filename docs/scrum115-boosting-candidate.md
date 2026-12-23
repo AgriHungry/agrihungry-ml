@@ -1,5 +1,7 @@
 # SCRUM-115 부스팅 예측 후보와 persistence 비교 (2026-12-09)
 
+> 후속 결과 (2026-12-23 기준): 아래 "persistence 유지" 권고와 "운영 반영이 아닙니다"는 2026-12-09 시점의 기록입니다. 이 가격 전용 LightGBM은 SCRUM-116에서 `lgbm-price-v1`로 구현돼([ML PR #38](https://github.com/AgriHungry/agrihungry-ml/pull/38), [service-forecast-contract.md](service-forecast-contract.md)) 운영 모델이 됐고 지금도 같은 모델입니다. 학습·예측 대상은 양파·사과 28시리즈에서 12품목 166시리즈로 확대됐으며([SCRUM-121](scrum121-item-expansion.md)), 운영 응답에는 8장 시점의 `null`이 아니라 보정하지 않은 10~90% 분위수 구간이 들어갑니다. 이후 도매 스프레드 모델 `lgbm-spread-v1`(SCRUM-125, [기록](scrum125-wholesale-spread-model.md))은 구현만 하고 운영에 전환하지 않았고, 예측 폭 줄이기·예년 변화율 특징·구간 보정(SCRUM-127, [기록](scrum127-forecast-improvements.md))은 모두 채택하지 않았습니다. 날씨 모델은 서비스에 넣지 않았습니다.
+
 > **상태: 오프라인 학습·비교 결과와 권고. 운영 반영이 아닙니다.** `forecast-artifact`·`forecast-batch` 형식, 일일 배치, BE 적재, 운영 산출물은 바꾸지 않았습니다.
 > 승인된 수용 기준(허용 WAPE·최소 표본)은 없으므로([S44](scrum44-selection-policy.md)) 이 문서는 기준을 만들지 않고 수치와 권고만 냅니다.
 > 표기: **[관측]** 이번에 잰 값 · **[해석]** 추론 · **[권고]** 팀 결정이 필요한 안. 가격 원값은 적지 않습니다(집계 지표만).
@@ -260,7 +262,7 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/s115_serv
 | 한 번에 최대 행 수 | **999** [관측]: 3,000행은 `resultCode 99 "한번에 최대 1,000건을 넘을 수 없습니다"`로 거절, 1,000행도 같은 코드로 거절되어 999로 확정. 지점당 2,647일이라 3쪽 |
 | 재시도 | 실패 시 1회. 단, 서비스가 알려 주는 결정적 오류(쿼터·키·인자 오류)는 재시도해도 같으므로 호출 상한만 소모하지 않도록 재시도하지 않음(위 프로브 4건이 이에 해당; 재시도 가능한 것은 네트워크 오류와 결과코드 01·04·05) |
 | 저장 | 원자료 쪽 단위 JSON `data/raw/kma_asos/s115_weather_v1/raw/`, 호출 기록 `calls.jsonl`(키 없음), 합친 `data/processed/weather/asos_daily.csv`(50,291행, sha256 `8219af9599f59414…`) — 모두 git 무시 경로. 이미 저장된 쪽은 다시 요청하지 않고, 호출 횟수는 재시작해도 이어서 센다 |
-| 키 | 환경변수 또는 `--env-file`의 `KMA_SERVICE_KEY`. 디스크·로그·오류 메시지에 쓰지 않음(오류 문자열은 키의 원형·URL 인코딩 형태를 `<KEY>`로 가림). 작업 폴더 전체(무시 경로 포함)에 키 문자열이 없음을 검색으로 확인 |
+| 키 | 환경변수, 없으면 `.env.local` 또는 `--env-file`의 `KMA_SERVICE_KEY`. 디스크·로그·오류 메시지에 쓰지 않음(오류 문자열은 키의 원형·URL 인코딩 형태를 `<KEY>`로 가림). 작업 폴더 전체(무시 경로 포함)에 키 문자열이 없음을 검색으로 확인 |
 
 **지점 대응** (지점 번호·이름은 API 응답의 `stnNm`과 일치 확인 완료, 불일치 없음). 그러나 **공식 지점 목록·위경도는 구하지 못했습니다(미확인)**: "그 시에 ASOS가 없다"는 판단과 거리(km)는 작성자가 알고 있는 도시 위치에 의존한 어림이며 검증되지 않았습니다. "같은 시"는 지점 이름이 그 도시 이름과 같다는 뜻입니다.
 
@@ -353,8 +355,8 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/s115_serv
 ```powershell
 $env:PYTHONUTF8=1
 uv sync --locked --group experiment
-# 기상청 키는 환경변수 KMA_SERVICE_KEY 또는 --env-file (값은 출력·커밋하지 않음)
-uv run agrihungry-ml weather-collect --env-file <키 파일> --max-requests 200
+# 기상청 키는 환경변수 KMA_SERVICE_KEY, 없으면 .env.local 또는 --env-file (값은 출력·커밋하지 않음)
+uv run agrihungry-ml weather-collect --max-requests 200
 uv run agrihungry-ml boosting-compare --with-weather --snapshot-dir data/processed/frozen/scrum115_20261130_service14_v1 --out-dir reports/boosting_weather
 ```
 

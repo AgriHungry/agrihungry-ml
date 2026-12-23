@@ -534,8 +534,9 @@ def run(
         if output is None:
             raise
         checked = check_export(output, inp.history, catalog, base_date=base_date, lag=lag)
+    recorded = output.recorded_as or model  # the model that made the forecasts
     artifact = build_artifact(
-        model=model,
+        model=recorded,
         output=output,
         checked=checked,
         inp=inp,
@@ -545,5 +546,5 @@ def run(
         generated_at=generated_at,
     )
     body = dump_json(artifact).encode("utf-8")
-    header = build_header(model, body, base_date=base_date, generated_at=generated_at)
+    header = build_header(recorded, body, base_date=base_date, generated_at=generated_at)
     return RunResult(write_outputs(out_dir, body, header), artifact)

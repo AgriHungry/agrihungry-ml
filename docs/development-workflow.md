@@ -25,14 +25,14 @@
 
 | 단계 | 명령 |
 | --- | --- |
-| 1. Build | `uv sync --locked` 후 `uv build --wheel` |
+| 1. Build | `uv sync --locked` 후 `uv build --wheel` (CI는 추가로 `docker build`로 이미지가 빌드되는지 확인, push하지 않음) |
 | 2. Type check | 현재 타입 검사기 미도입 (도입 시 이 표 갱신) |
 | 3. Lint | `uv run ruff check .` 및 `uv run ruff format --check .` |
 | 4. Tests | `uv run pytest` |
 | 5. Security | 추적 파일에 실제 키/ID·개인 이메일이 없는지 확인 (`git grep`), `.env*`가 `.env.example` 외 추적되지 않는지 확인 (`git ls-files`) |
 | 6. Diff review | `git status`, `git diff --stat`, code-reviewer 체크리스트 |
 
-Target acceptance(배포 환경 검증)는 현재 로컬 전용 작업이므로 해당 없음으로 보고합니다.
+Target acceptance(배포 환경 검증): CI는 Docker 이미지 빌드와 자격 증명 없는 스모크 테스트까지만 합니다. 이 저장소에는 예약 실행·운영 서버 설정·DB 적재가 없고(일일 배치는 서버와 BE 저장소 쪽, [scrum80-collector-image.md](scrum80-collector-image.md) 1장) 그 검증은 BE 저장소 기록을 따르므로 이 저장소의 변경에서는 해당 없음으로 보고합니다.
 
 ## CI 수동 실행
 

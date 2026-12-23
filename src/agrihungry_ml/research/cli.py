@@ -53,7 +53,11 @@ def add_parser(subparsers) -> None:
     p.add_argument("--parts", default=None, help="family / follow-up stages: comma list of parts")
     p.add_argument("--out-dir", type=Path, default=None, help="override run.out_dir")
     p.add_argument(
-        "--env-file", type=Path, default=None, help="collect-* stages: key file (never printed)"
+        "--env-file",
+        type=Path,
+        default=None,
+        help="collect-* stages: key file (never printed). collect-wholesale reads .env.local "
+        "without it; collect-trend reads only the file given here",
     )
 
 

@@ -3,6 +3,8 @@
 > 후속(2026-12-04): 52주 틀 산출물과 사용자가 채택한 7일 표시 신선도 기준의 대조는 [scrum70-year-artifact.md](scrum70-year-artifact.md).
 > 아래 본문은 작성 시점 기록입니다.
 
+> 후속 결과 (2026-12-23 기준): 이 문서의 "1년 예측 미충족 · `modelVersion` 없음 · 서비스 배치·DB 적재 없음"은 2026-12-03~04 시점의 상태입니다. 이후 `service-forecast`(SCRUM-116)가 예측 생산자가 되어 운영 일일 배치가 `lgbm-price-v1`의 예측(기준일 +1·7·14·28일, 10~90% 구간, `modelVersion` = 모델 이름)을 BE에 적재하고 14지역 · 12품목 중 166조합을 제공합니다([service-forecast-contract.md](service-forecast-contract.md), [BE 예측 적재 기록](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/verification/SCRUM-122-service-forecast-load.md)). 지원 범위·구간·`modelVersion` 규칙의 현재 상태는 [SCRUM-44 후속 결과](scrum44-selection-policy.md)에 정리했습니다. 1년(52주) 예측은 지금도 제공하지 않으며 52주 후보는 채택되지 않았습니다([scrum70-year-candidate.md](scrum70-year-candidate.md)).
+
 > **상태: 오프라인 산출물과 근거 정리. SCRUM-70·SCRUM-44 인수 완료가 아닙니다.** 1년 예측은 **미충족**, `modelVersion`은 **없음**,
 > 서비스 배치·DB 적재는 **없음**입니다. 적용한 지원 범위는 [SCRUM-44 정책](scrum44-selection-policy.md)(이하 S44, **잠정**)이며 이 작업에서
 > 바꾸지 않았습니다. 팀·사용자 승인을 새로 받은 항목은 없습니다.

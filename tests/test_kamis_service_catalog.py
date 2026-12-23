@@ -61,7 +61,9 @@ EXCLUDED = {("banana", "3112"), ("spinach", "3211")}
 
 
 @pytest.fixture(autouse=True)
-def creds(monkeypatch: pytest.MonkeyPatch) -> None:
+def creds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Some tests run from the repository root: never open a developer's own .env.local.
+    monkeypatch.setattr("agrihungry_ml.config.DEFAULT_ENV_FILE", tmp_path / ".env.local")
     monkeypatch.setenv("KAMIS_CERT_KEY", FAKE_CERT_KEY)
     monkeypatch.setenv("KAMIS_CERT_ID", FAKE_CERT_ID)
 

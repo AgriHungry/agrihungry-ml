@@ -1,4 +1,4 @@
-"""Local configuration loading for KAMIS credentials.
+"""Local configuration loading for API credentials.
 
 Values are read from an explicit dotenv file (default: ``.env.local`` in the current
 working directory) and from the process environment. The process environment always
@@ -57,6 +57,36 @@ class ConfigStatus:
         )
 
 
+def read_variables(
+    names: tuple[str, ...],
+    env_file: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[Path, bool, dict[str, str]]:
+    """``(env file, whether it exists, values)`` for ``names``; the rule of :func:`load_config`.
+
+    ``values`` holds only the names that have a non-blank value, stripped.
+    """
+    explicit = env_file is not None
+    path = Path(env_file) if explicit else DEFAULT_ENV_FILE
+    env = os.environ if environ is None else environ
+
+    found = path.is_file()
+    if explicit and not found:
+        raise EnvFileNotFoundError(f"Env file not found: {path}")
+
+    # utf-8-sig tolerates a BOM (e.g. files written by PowerShell 5.1 Out-File);
+    # interpolation is disabled so values containing "$" are taken literally.
+    file_values = dotenv_values(path, interpolate=False, encoding="utf-8-sig") if found else {}
+
+    values: dict[str, str] = {}
+    for name in names:
+        raw = env[name] if name in env else file_values.get(name)
+        value = (raw or "").strip()
+        if value:
+            values[name] = value
+    return path, found, values
+
+
 def load_config(
     env_file: Path | None = None,
     environ: Mapping[str, str] | None = None,
@@ -72,34 +102,11 @@ def load_config(
     empty or whitespace-only are treated as missing. The process environment is not
     modified.
     """
-    explicit = env_file is not None
-    path = Path(env_file) if explicit else DEFAULT_ENV_FILE
-    env = os.environ if environ is None else environ
-
-    found = path.is_file()
-    if explicit and not found:
-        raise EnvFileNotFoundError(f"Env file not found: {path}")
-
-    # utf-8-sig tolerates a BOM (e.g. files written by PowerShell 5.1 Out-File);
-    # interpolation is disabled so values containing "$" are taken literally.
-    file_values = dotenv_values(path, interpolate=False, encoding="utf-8-sig") if found else {}
-
-    values: dict[str, str] = {}
-    present: list[str] = []
-    missing: list[str] = []
-    for name in REQUIRED_VARIABLES:
-        raw = env[name] if name in env else file_values.get(name)
-        value = (raw or "").strip()
-        if value:
-            values[name] = value
-            present.append(name)
-        else:
-            missing.append(name)
-
+    path, found, values = read_variables(REQUIRED_VARIABLES, env_file, environ)
     return ConfigStatus(
         env_file=path,
         env_file_found=found,
-        present=tuple(present),
-        missing=tuple(missing),
+        present=tuple(name for name in REQUIRED_VARIABLES if name in values),
+        missing=tuple(name for name in REQUIRED_VARIABLES if name not in values),
         _values=values,
     )

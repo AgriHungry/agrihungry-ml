@@ -23,7 +23,8 @@ TODAY = date(2026, 12, 11)  # Friday; yesterday is Thursday
 
 
 @pytest.fixture(autouse=True)
-def _env(monkeypatch: pytest.MonkeyPatch) -> None:
+def _env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)  # never a developer's own .env.local
     monkeypatch.setenv("KMA_SERVICE_KEY", KEY)
     monkeypatch.setattr("time.sleep", lambda s: None)
 
@@ -213,7 +214,9 @@ def test_missing_key_and_usage_errors(
     ):
         code, summary, _ = run(tmp_path, Source(), capsys, *extra)
         assert (code, summary["status"]) == (2, "USAGE_ERROR")
-    monkeypatch.delenv("KMA_SERVICE_KEY")
+    # Blank wins over the file, so no key is found even next to a .env.local that has one.
+    monkeypatch.setenv("KMA_SERVICE_KEY", "")
+    (tmp_path / ".env.local").write_text("KMA_SERVICE_KEY=from-file\n", encoding="utf-8")
     source = Source()
     code, summary, _ = run(tmp_path, source, capsys, *TWO)
     assert (code, summary["status"], source.requests) == (1, "MISSING_CREDENTIALS", [])

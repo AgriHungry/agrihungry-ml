@@ -1,5 +1,7 @@
 # SCRUM-71 오프라인 배치 경계 검증: 고정 합성 fixture 통합 테스트
 
+> 후속 결과 (2026-12-23 기준): 이 문서의 "운영 수집·DB 적재·스케줄러·운영 산출물은 없다"와 SCRUM-71·SCRUM-45 인수 "진행 중"은 2026-12-03 시점의 상태입니다. SCRUM-71은 Jira에서 완료됐고, 운영에서는 매일 10:00(KST) 배치가 수집·적재 후 예측(`lgbm-price-v1`)까지 적재합니다([SCRUM-122 적재 기록](https://github.com/AgriHungry/agrihungry-back-spring/blob/ae4fe33/docs/verification/SCRUM-122-service-forecast-load.md) · [service-forecast-contract.md](service-forecast-contract.md)). 아래 검증은 합성 fixture 기준 그대로입니다.
+
 > **상태: 로컬 통합 검증 근거를 추가했습니다. SCRUM-71·SCRUM-45 운영 인수는 진행 중입니다.** 운영 수집·DB 적재·스케줄러·
 > 운영 산출물(W30 SCRUM-44 대기)은 없고, 프로덕션 코드는 바꾸지 않았습니다. 작성 Claude Code · 브랜치
 > `feat/SCRUM-71-offline-batch-validation`, 기준 origin/dev `62767dd`. 검증 중 외부 KAMIS 요청·DB 쓰기·배포 0.

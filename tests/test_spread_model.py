@@ -60,6 +60,27 @@ def forecast(csv: Path, out: Path, *extra: str, model: str = "lgbm-spread-v1") -
     return json.loads((out / sf.BODY_FILE).read_text(encoding="utf-8"))
 
 
+def header(out: Path) -> dict[str, Any]:
+    return json.loads((out / sf.HEADER_FILE).read_text(encoding="utf-8"))
+
+
+def assert_recorded_as(out: Path, body: dict[str, Any], name: str, evaluation_id: str) -> None:
+    h = header(out)
+    assert (h["model_version"], h["evaluation_id"]) == (name, evaluation_id)
+    assert h["batch_key"] == f"{name}-{BASE:%Y%m%d}" and len(h) == 10
+    assert body["model_version"] == name
+
+
+def assert_recorded_as_price(out: Path, body: dict[str, Any]) -> None:
+    assert_recorded_as(out, body, "lgbm-price-v1", sm.LGBM_EVALUATION_ID)
+    assert body["model"]["wholesale"]["requested_model_version"] == "lgbm-spread-v1"
+
+
+def assert_recorded_as_spread(out: Path, body: dict[str, Any]) -> None:
+    assert_recorded_as(out, body, "lgbm-spread-v1", sm.SPREAD_EVALUATION_ID)
+    assert "requested_model_version" not in body["model"]["wholesale"]
+
+
 def predictions(body: dict[str, Any], item: str) -> list[Any]:
     return [s["predictions"] for s in body["series"] if s["item_key"] == item]
 
@@ -151,8 +172,7 @@ def test_default_model_uses_the_spread(runs: dict[str, Any]) -> None:
     info = body["model"]["wholesale"]
     assert info["status"] == "OK" and sum(info["series_by_route"].values()) == 28
     assert predictions(body, "onion") != predictions(runs["price"], "onion")
-    header = json.loads((runs["root"] / "spread" / sf.HEADER_FILE).read_text("utf-8"))
-    assert header["batch_key"] == f"lgbm-spread-v1-{BASE:%Y%m%d}" and len(header) == 10
+    assert_recorded_as_spread(runs["root"] / "spread", body)
     assert set(body) == set(runs["price"])  # no new top-level key for the BE
 
 
@@ -185,6 +205,7 @@ def test_path_stale_item_switches_that_item_to_price_only(
     assert info["series_by_route"][sm.PRICE_ONLY_STALE] == 14
     assert predictions(body, "apple") == predictions(runs["price"], "apple")
     assert predictions(body, "onion") != predictions(runs["price"], "onion")
+    assert_recorded_as_spread(tmp_path / "out", body)  # only some series are price-only
 
 
 @pytest.mark.parametrize(
@@ -199,7 +220,11 @@ def test_path_stale_item_switches_that_item_to_price_only(
     ],
 )
 def test_path_everything_price_only_still_writes_the_artifact(
-    runs: dict[str, Any], tmp_path: Path, case: str, status: str
+    runs: dict[str, Any],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    case: str,
+    status: str,
 ) -> None:
     path = tmp_path / "wh.csv"
     if case == "stale":
@@ -211,11 +236,20 @@ def test_path_everything_price_only_still_writes_the_artifact(
     elif case == "empty":
         path.write_text("item_key,trade_date,quantity_kg,amount_krw,row_count\n", "utf-8")
     extra = () if case == "none" else ("--wholesale-csv", str(path))
+    capsys.readouterr()
     body = forecast(runs["history"], tmp_path / "out", *extra)
+    summary = json.loads(capsys.readouterr().out)
     assert body["model"]["wholesale"]["status"] == status
     assert body["model"]["wholesale"]["series_by_route"] == {sm.PRICE_ONLY_ALL: 28}
-    assert body["series"] == runs["price"]["series"]
-    assert body["model_version"] == "lgbm-spread-v1"
+    assert_recorded_as_price(tmp_path / "out", body)
+    assert summary["model_version"] == "lgbm-price-v1"
+    assert summary["requested_model_version"] == "lgbm-spread-v1"
+    assert summary["batch_key"] == f"lgbm-price-v1-{BASE:%Y%m%d}"
+    # the same forecast as lgbm-price-v1 on the same input: only the model description differs
+    same = ("model_version", "model")
+    assert {k: v for k, v in body.items() if k not in same} == {
+        k: v for k, v in runs["price"].items() if k not in same
+    }
 
 
 def test_an_item_with_a_short_wholesale_history_is_price_only(
@@ -243,6 +277,7 @@ def test_an_unexpected_wholesale_error_does_not_fail_the_batch(
     body = forecast(runs["history"], tmp_path / "out", *extra)
     assert body["model"]["wholesale"]["status"] == "UNEXPECTED_ZeroDivisionError"
     assert body["series"] == runs["price"]["series"]
+    assert_recorded_as_price(tmp_path / "out", body)
 
 
 def test_a_spread_output_that_fails_a_check_falls_back_to_price_only(
@@ -262,6 +297,7 @@ def test_a_spread_output_that_fails_a_check_falls_back_to_price_only(
     assert body["series"] == runs["price"]["series"]
     status = body["model"]["wholesale"]["status"]
     assert status == "SPREAD_FAILED_CHECK_PREDICTION_RATIO_OUT_OF_RANGE"
+    assert_recorded_as_price(tmp_path / "out", body)
 
 
 def test_lgbm_price_v1_output_is_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -276,7 +312,18 @@ def test_lgbm_price_v1_output_is_unchanged(tmp_path: Path, monkeypatch: pytest.M
         lag=1,
         generated_at=GENERATED,
     )
-    assert result.written.header["forecast_sha256"] == PRICE_V1_BODY_SHA256
+    assert result.written.header == {
+        "artifact_schema": 2,
+        "artifact_id": "agrihungry-forecast-batch-v2",
+        "batch_key": "lgbm-price-v1-20261130",
+        "model_version": "lgbm-price-v1",
+        "generated_at": GENERATED,
+        "base_date": "2026-11-30",
+        "prediction_interval": "D1_D7_D14_D28",
+        "forecast_file": "forecast_artifact.json",
+        "forecast_sha256": PRICE_V1_BODY_SHA256,
+        "evaluation_id": "scrum115-boosting-v1-test-20251130-20261129",
+    }
 
 
 def test_the_spread_model_output_is_unchanged(runs: dict[str, Any]) -> None:

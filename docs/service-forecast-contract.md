@@ -1,8 +1,8 @@
 # 운영용 가격 예측 산출물 계약 `service-forecast` (SCRUM-116)
 
 > **상태: 운영 참고용(`SERVICE_REFERENCE`). 정확도를 보증하지 않습니다.** 사용자 결정(2026-12-09): 예측은 결과가 나쁘더라도 운영에 낸다.
-> **운영 기본 모델은 `lgbm-spread-v1`입니다**(SCRUM-125, 사용자 결정 2026-12-11). 이 문서의 명령·입력·산출물·검사는 모델과 무관한 **바꿔 끼울 수 있는 경로**이고, `lgbm-price-v1`은 그대로 남아 있으며 도매 자료를 쓸 수 없을 때의 경로이기도 합니다.
-> 표기: **[관측]** 잰 값 · **[선택]** 이 작업에서 정한 것과 이유 · **미확인**. 가격 원값은 적지 않습니다(집계 지표만). BE·FE·운영 배치 스크립트는 이 문서의 범위 밖이며 이 문서를 따라 뒤따르는 작업이 합니다.
+> **운영 모델은 `lgbm-price-v1`(가격 전용)입니다.** 일일 배치는 `--model lgbm-price-v1`로 실행합니다. `--model`을 생략할 때의 코드 기본값은 `lgbm-spread-v1`(SCRUM-125, 2026-12-11 추가)이지만 스프레드 모델은 운영 전환을 보류했습니다(양파·사과만 쓰는 이득이 가격 전용과 통계적으로 구별되지 않음, [SCRUM-125](scrum125-wholesale-spread-model.md)). SCRUM-127의 개선 시험(예년 변화율 특징·예측 폭 줄이기·구간 보정)도 모두 채택하지 않아 서비스 모델은 바뀌지 않았습니다([SCRUM-127](scrum127-forecast-improvements.md)). 이 문서의 명령·입력·산출물·검사는 모델과 무관한 **바꿔 끼울 수 있는 경로**입니다.
+> 표기: **[관측]** 잰 값 · **[선택]** 이 작업에서 정한 것과 이유 · **미확인**. 가격 원값은 적지 않습니다(집계 지표만). BE·FE·운영 배치 스크립트는 이 문서의 범위 밖입니다(배치 스크립트는 BE 저장소 `deploy/batch/`에 있습니다).
 
 ## 1. 한 줄 요약
 
@@ -11,12 +11,16 @@
 ## 2. 실행
 
 ```powershell
+# 운영과 같은 가격 전용 모델
+uv run agrihungry-ml service-forecast --model lgbm-price-v1 `
+  --history-csv price_history.csv --base-date 2026-12-10 --out-dir out/20261210
+# 스프레드 모델(코드 기본값, 운영 전환 보류): 도매 일 집계를 함께 줍니다
 uv run agrihungry-ml service-forecast `
   --history-csv price_history.csv --wholesale-csv wholesale/wholesale_daily.csv `
   --base-date 2026-12-10 --out-dir out/20261210
 # 컨테이너 (네트워크·자격 증명 불필요, 읽기: CSV, 쓰기: out-dir)
 docker run --rm --network none --memory 1g -v <호스트 폴더>:/data agrihungry-ml:<태그> `
-  service-forecast --history-csv /data/price_history.csv --wholesale-csv /data/wholesale/wholesale_daily.csv `
+  service-forecast --model lgbm-price-v1 --history-csv /data/price_history.csv `
   --base-date 2026-12-10 --out-dir /data/out
 ```
 
@@ -27,7 +31,7 @@ docker run --rm --network none --memory 1g -v <호스트 폴더>:/data agrihungr
 | `--base-date` | 오늘(Asia/Seoul) | 예측을 만드는 날. 타깃일 = 기준일 + h |
 | `--lag` | 1 | 가용 지연. **정보 기준일 = 기준일 − lag**, 이 날짜 이하의 가격만 씁니다(기존 규칙과 같음) |
 | `--generated-at` | 지금(KST) | `YYYY-MM-DDTHH:MM:SS`, offset 없음. 테스트·재현 때 고정 |
-| `--model` | `lgbm-spread-v1` | 모델 구현. 이름이 곧 `model_version`이고 `batch_key`의 앞부분 |
+| `--model` | `lgbm-spread-v1`(코드 기본값. 운영은 `lgbm-price-v1`로 지정) | 모델 구현(`lgbm-price-v1`·`lgbm-spread-v1`). 이름이 곧 `model_version`이고 `batch_key`의 앞부분(예외: `lgbm-spread-v1`이 전 시리즈 가격 전용이면 `lgbm-price-v1`로 기록, 3.2) |
 | `--wholesale-csv` | (없음) | `wholesale-collect`의 `wholesale_daily.csv`([SCRUM-125](scrum125-wholesale-spread-model.md)). 없거나 못 쓰면 **가격 전용으로 산출물을 냅니다**. `lgbm-price-v1`은 읽지 않음 |
 | `--wholesale-lag` | 1 | 도매 가용 지연(일). 도매 기준일 = min(기준일 − 이 값, 정보 기준일) |
 | `--wholesale-mapping` | `config/wholesale_items.json` | 품목 대응과 모델 사용 품목 |
@@ -43,15 +47,15 @@ docker run --rm --network none --memory 1g -v <호스트 폴더>:/data agrihungr
 | 4 | **내보내기 전 검사 실패 — 산출물 없음** | `CHECK_FAILED` |
 | 6 | LightGBM·NumPy를 불러올 수 없음(예: OpenMP 라이브러리 없음) | `DEPENDENCY_MISSING` |
 
-stdout 한 줄 JSON 키: `command, status, reason, model_version, base_date, batch_key, series_total, series_with_predictions, series_missing, prediction_points, forecast_sha256, elapsed_seconds, peak_memory_mb, wholesale_status, series_by_route, exit_code`(해당 없는 값은 `null`). `reason`은 고정 코드(4·5장 목록)이며 입력 값을 인용하지 않습니다. 입력 오류는 stderr에 `error: <코드> (line N)`으로 줄 번호를 냅니다.
+stdout 한 줄 JSON 키: `command, status, reason, model_version, requested_model_version, base_date, batch_key, series_total, series_with_predictions, series_missing, prediction_points, forecast_sha256, elapsed_seconds, peak_memory_mb, wholesale_status, series_by_route, exit_code`(해당 없는 값은 `null`). `requested_model_version`은 `--model`로 고른 이름이고, 산출물을 쓴 실행의 `model_version`·`batch_key`는 머리에 기록한 값입니다(3.2에 해당하면 두 이름이 다름. 산출물을 쓰지 못한 실행의 `model_version`은 `--model` 값). `reason`은 고정 코드(4·5장 목록)이며 입력 값을 인용하지 않습니다. 입력 오류는 stderr에 `error: <코드> (line N)`으로 줄 번호를 냅니다.
 
 같은 `--out-dir`에 다시 실행하면 내용이 같을 때 `UNCHANGED`(파일 불변), 다르면 덮어쓰지 않고 `OUTPUT_CONFLICT`(3). 본문을 먼저, 머리를 **나중에** 씁니다(머리가 있으면 완성된 산출물).
 
 ## 3. 모델 인터페이스와 현재 구현
 
-[`models/service_models.py`](../src/agrihungry_ml/models/service_models.py)의 `ServiceModel`: `name`(= `model_version`), `evaluation_id`(머리의 근거 문자열), `run(history, base_date=, lag=)` → 시리즈·horizon별 `Forecast(point, lower, upper)`와 "예측하지 못한 시리즈 → 사유 코드". 모델은 정보 기준일 이후 행을 **받지 못합니다**(러너가 먼저 자름). 모델이 돌려준 값은 모델과 무관한 같은 검사(7장)를 받으므로 새 모델이 검사를 약화시킬 수 없습니다. 모델을 더하려면 클래스를 만들어 `MODELS`에 등록하면 됩니다(지금은 `lgbm-spread-v1`(기본)과 `lgbm-price-v1`). 구간이 없는 모델은 `lower_bound`·`upper_bound`를 **둘 다 null**로 내고 본문의 `interval`이 `null`입니다(하나만 null이면 검사에서 거부).
+[`models/service_models.py`](../src/agrihungry_ml/models/service_models.py)의 `ServiceModel`: `name`(= `model_version`), `evaluation_id`(머리의 근거 문자열), `run(history, base_date=, lag=)` → 시리즈·horizon별 `Forecast(point, lower, upper)`와 "예측하지 못한 시리즈 → 사유 코드". 모델은 정보 기준일 이후 행을 **받지 못합니다**(러너가 먼저 자름). 모델이 돌려준 값은 모델과 무관한 같은 검사(7장)를 받으므로 새 모델이 검사를 약화시킬 수 없습니다. 모델을 더하려면 클래스를 만들어 `MODELS`에 등록하면 됩니다(지금은 `lgbm-price-v1`(운영)과 `lgbm-spread-v1`(코드 기본값)). 구간이 없는 모델은 `lower_bound`·`upper_bound`를 **둘 다 null**로 내고 본문의 `interval`이 `null`입니다(하나만 null이면 검사에서 거부).
 
-### 3.1 `lgbm-price-v1` — 가격 전용 (`lgbm-spread-v1`의 바탕)
+### 3.1 `lgbm-price-v1` — 가격 전용 (운영 모델, `lgbm-spread-v1`의 바탕)
 
 - LightGBM 가격 전용(날씨 없음) `BoostingLogRatio`([SCRUM-115](scrum115-boosting-candidate.md))의 점 모델 + 10%·90% 분위수 모델. 목표 `log(실측 / 마지막 관측)`, 특징 20개, 지평(h)별 모델 하나(전 시리즈 합동).
 - **설정은 상수로 고정**: `num_leaves=7`, 트리 100, 목적함수 L1(`regression_l1`), 특징 집합 `full`(교차 지역 포함), 학습률 0.05, `min_child_samples=50`, 열·행 샘플링 0.8(bagging 주기 1), L2 정규화 1.0, 시드 115, `deterministic=True`, 행 단위(row-wise) 학습, **스레드 4 고정**. 출처: SCRUM-115 조정 구간(2024-11-30~2025-11-29)에서 사전 고정 격자 24개 중 고른 `leaves7_trees100_l1_full`(점수 0.9736). 이 작업에서 **새 튜닝·새 시험 구간 평가는 하지 않았습니다**(시험 구간을 다시 보지 않음). 코드: `service_models.LGBM_CONFIG_FIELDS`.
@@ -61,12 +65,14 @@ stdout 한 줄 JSON 키: `command, status, reason, model_version, base_date, bat
 - **구간 규칙 [선택]**: 점 모델과 두 분위수 모델은 따로 학습되어 점이 `[하한, 상한]` 밖에 놓일 수 있습니다. 이때 **구간을 점이 들어가도록 넓힙니다**(`하한 = min(하한, 점)`, `상한 = max(상한, 점)`; 점은 움직이지 않고 구간은 줄이지 않음). 이유: 점을 움직이면 평가한 예측값이 바뀌고, 분위수를 정렬해 맞추면 모델이 낸 값이 아닌 것이 됩니다. 넓히는 것은 포함률을 높이는 쪽(보수적)입니다. 넓힌 점의 수는 본문 `model.interval_points_widened_to_contain_point`에 남깁니다. 반면 **분위수가 교차**(`하한 > 상한`)한 경우는 모델 이상 신호로 보고 고치지 않고 **거부**합니다(`LOWER_BOUND_ABOVE_UPPER_BOUND`, 종료 4). [관측] 14지역 로컬 표본 한 번 실행에서 112개 중 1개가 넓혀졌고 교차는 없었습니다.
 - `evaluation_id` = `scrum115-boosting-v1-test-20251130-20261129`: SCRUM-115 시험 평가(시험 구간 2025-11-30~2026-11-29)를 가리키는 고정 문자열입니다.
 
-### 3.2 `lgbm-spread-v1` — 기본 모델 (SCRUM-125)
+### 3.2 `lgbm-spread-v1` — 코드 기본값, 운영 전환 보류 (SCRUM-125)
 
 - 3.1과 같은 설정·구조·학습 표본·기권 규칙·구간 규칙에 특징 2개(`wh_spread`, `wh_spread_dev`: 가락시장 소매·도매 가격 차)를 더합니다. 지금 스프레드를 쓰는 품목은 양파·사과이고 나머지는 결측입니다.
 - 도매 자료의 지연·누락 규칙(마지막 도매가 재사용 7일, 품목·전체 가격 전용 전환)은 [SCRUM-125 5장](scrum125-wholesale-spread-model.md#5-수집-공백-규칙). **도매 문제로는 종료 3·4가 나지 않습니다.** 스프레드 결과가 7장 검사에 실패하면 가격 전용으로 다시 계산해 같은 검사를 받습니다.
 - `evaluation_id` = `scrum125-spread-cv9-20240301-20260531`(교차검증 근거: [SCRUM-125 6장](scrum125-wholesale-spread-model.md#6-교차검증)).
 - 본문 `model.wholesale`: `status`(`OK`, `NOT_PROVIDED`, `FILE_UNUSABLE`, `NO_USABLE_ITEM`, `MAPPING_…`, `UNEXPECTED_…`, `SPREAD_FAILED_CHECK_…`), `lag_days`, `cutoff`, `max_reuse_days`, `rows_used`, `lines_skipped`, `used_rows_sha256`, `items{품목: last_day, age_days, history_days, route}`, `series_by_route`. BE가 검사하는 머리 10개 키와 `series[]`의 모양은 그대로입니다(본문 `model`은 설명용). 같은 `--out-dir`에 다른 도매 값으로 다시 실행하면 `OUTPUT_CONFLICT`입니다.
+- **기록하는 이름(SCRUM-175):** **모든 시리즈가 가격 전용**인 실행(`series_by_route`가 `PRICE_ONLY_ALL`뿐: 도매 CSV 없음, 도매 준비 실패·예외, 검사 실패 뒤 재계산)은 예측값이 같은 입력의 `lgbm-price-v1`과 같으므로 머리의 `model_version`·`evaluation_id`·`batch_key`와 본문 `model_version`을 `lgbm-price-v1`의 값으로 씁니다. 이때만 본문 `model.wholesale.requested_model_version` = `lgbm-spread-v1`이 생기고, stdout의 `requested_model_version`과 `model_version`이 다릅니다. 본문 `model.name`은 `lgbm_log_ratio_price_spread` 그대로입니다(요청한 모델의 설명). **일부 시리즈만** 가격 전용인 실행은 `lgbm-spread-v1`로 기록합니다.
+  - 따라서 같은 기준일의 `lgbm-price-v1` 실행과 `batch_key`가 같아질 수 있습니다. 두 본문은 `model` 절이 달라 `forecast_sha256`이 다르고, 같은 `--out-dir`에 쓰면 `OUTPUT_CONFLICT`입니다. 서로 다른 폴더의 산출물을 둘 다 BE에 적재할 때 BE가 같은 `batch_key`를 어떻게 처리하는지는 이 계약이 정하지 않습니다(**미확인**).
 
 ### 3.3 `lgbm-price-v2` — 추가하지 않음 (SCRUM-127)
 
@@ -96,11 +102,11 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | `EMPTY_VALUE` | 빈 값 |
 | `UNKNOWN_REGION_CODE` / `UNKNOWN_PRODUCT_CODE` | 카탈로그 밖 코드(공백 등 보정 없음) |
 | `INVALID_DATE` | 형식이 `YYYY-MM-DD`가 아니거나 없는 날짜 |
-| `INVALID_PRICE` / `NONPOSITIVE_PRICE` / `PRICE_OUT_OF_RANGE` | 숫자 아님·NaN·무한 / 0 이하 / 10^10 이상 |
+| `INVALID_PRICE` / `NONPOSITIVE_PRICE` / `PRICE_OUT_OF_RANGE` | 숫자 아님·NaN·무한 / 0 이하 / 10^10 이상. 수집기는 0 이하 시장 가격을 유효 관측으로 내지 않고 격리하므로(SCRUM-126) 정상 이력에는 나오지 않습니다 |
 | `DUPLICATE_ROW` | 같은 (지역, 품목, 날짜)가 두 번(값이 같아도) |
 | `HISTORY_CSV_HAS_NO_ROWS` / `HISTORY_CSV_NOT_UTF8` / `HISTORY_CSV_UNREADABLE` | 데이터 행 없음 / UTF-8 아님 / 읽을 수 없음 |
 
-이유: 값을 조용히 고치거나 건너뛰면 어떤 이력으로 학습했는지 알 수 없게 되므로, 내보내는 쪽(뒤따르는 배치)이 문제를 보고받는 편이 낫습니다. 빈 줄은 건너뜁니다. 행 순서는 상관없습니다(내부에서 정렬, 순서가 달라도 같은 결과).
+이유: 값을 조용히 고치거나 건너뛰면 어떤 이력으로 학습했는지 알 수 없게 되므로, 내보내는 쪽(운영 배치)이 문제를 보고받는 편이 낫습니다. 빈 줄은 건너뜁니다. 행 순서는 상관없습니다(내부에서 정렬, 순서가 달라도 같은 결과).
 
 **기준일 이후 날짜 [선택]**: `price_date > 기준일 − lag`인 행은 **형식 검사는 받지만 읽고 나서 버립니다**(학습·특징·마지막 관측 어디에도 쓰지 않음). 본문 `input.rows_ignored_after_cutoff`에 개수만 남깁니다. 따라서 CSV에 기준일 당일 이후 값이 섞여 있어도 산출물은 같습니다. 단 `input.csv_sha256`은 파일 전체의 해시라 파일이 다르면 달라집니다. 사용한 행만의 해시 `input.used_rows_sha256`는 달라지지 않습니다.
 
@@ -115,7 +121,7 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | `artifact_schema` | `2` |
 | `artifact_id` | `agrihungry-forecast-batch-v2` |
 | `batch_key` | `<model_version>-<yyyymmdd(기준일)>` 예: `lgbm-price-v1-20261210`. 1~64자 `[A-Za-z0-9][A-Za-z0-9._-]*` |
-| `model_version` | 모델 이름. 예: `lgbm-price-v1`(같은 규칙) |
+| `model_version` | 예측을 만든 모델 이름. 예: `lgbm-price-v1`(같은 규칙, 예외는 3.2) |
 | `generated_at` | KST, offset 없음, `YYYY-MM-DDTHH:MM:SS` |
 | `base_date` | `YYYY-MM-DD` |
 | `prediction_interval` | `D1_D7_D14_D28`(기존 배치 라벨 유지) |
@@ -133,7 +139,7 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 | `availability_lag_days`, `information_cutoff` | lag, `기준일 − lag` |
 | `horizons_days` | `[1, 7, 14, 28]` |
 | `interval` | 구간이 있는 모델: `{lower_quantile: 0.1, upper_quantile: 0.9, nominal_coverage: 0.8, calibrated: false}`. 없는 모델: `null` |
-| `model` | 모델이 채우는 설명: 이름(`lgbm_log_ratio_price_only`), 고정 설정 `config`와 출처, 특징 이름 `features`, h별 학습 표본 수 `train_samples_by_horizon`, 학습 라벨 구간 `train_label_window`(타깃일 처음·끝), 구간 확장 점 수, 라이브러리 버전 |
+| `model` | 모델이 채우는 설명: 이름(`lgbm_log_ratio_price_only`, 스프레드 모델은 `lgbm_log_ratio_price_spread`), 고정 설정 `config`와 출처, 특징 이름 `features`, h별 학습 표본 수 `train_samples_by_horizon`, 학습 라벨 구간 `train_label_window`(타깃일 처음·끝), 구간 확장 점 수, 라이브러리 버전 |
 | `input` | `csv_sha256`, `used_rows_sha256`, `rows_total`, `rows_used`, `rows_ignored_after_cutoff`, `first_price_date`·`last_price_date`(사용한 행 기준) |
 | `code` | `package_version`, `git_commit`(환경변수 `AGRIHUNGRY_ML_COMMIT`, 이미지는 빌드 인자 `GIT_COMMIT`; 없으면 `null`) |
 | `summary` | `series`(서비스 조합 수, 현재 166), `series_with_predictions`, `series_without_predictions`, `prediction_points`, `no_result_reasons`(사유별 개수) |
@@ -194,6 +200,7 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 
 ## 9. 한계
 
+- **알려진 한계: `model_version`만으로는 일부 가격 전용 전환을 알 수 없습니다.** `lgbm-spread-v1`은 전 시리즈가 가격 전용이면 `lgbm-price-v1`로 기록하지만(3.2), 일부 품목만 가격 전용으로 바뀐 실행은 `lgbm-spread-v1`로 남습니다. 시리즈 구성은 산출물의 `model.wholesale.series_by_route`·`items`와 표준 출력의 `series_by_route`에서 확인합니다.
 - **정확도 보증 없음.** 일부 지역(춘천 등)·품목·h에서 persistence보다 나쁩니다(8장). SCRUM-115의 권고는 "운영 기본은 persistence 유지"였고 이 산출물은 그와 별개로 사용자 결정에 따른 참고 제공입니다.
 - **4지역(성남 3112·고양 3138·용인 3145·천안 3411)은 이력이 짧습니다**(KAMIS 값이 2023-07부터). 이 지역들의 지역 효과는 시리즈당 200~350일의 학습 라벨로 추정됩니다. 운영 DB는 2022-11-30(이 4지역은 2023-07)부터 어제까지 시리즈당 620~975행입니다.
 - **구간은 보정되지 않았습니다**(`calibrated=false`). 명목 80%에 대해 양파 70~78%, 사과 79~84% 포함(8장). 구간이 점을 포함하도록 넓히는 규칙이 있어 실제 포함률은 약간 높을 수 있으나 측정하지 않았습니다.
@@ -217,5 +224,5 @@ UTF-8(BOM 허용), 쉼표 구분, 헤더가 **정확히** 아래 4개 열(순서
 2. `batch_key`·`model_version`은 1~64자 `[A-Za-z0-9][A-Za-z0-9._-]*`, `generated_at`은 KST offset 없음.
 3. 본문 `series[]`는 서비스 조합 수(현재 166)만큼이며 개수를 고정값으로 가정하지 마세요. `predictions`가 비어 있을 수 있습니다(사유 `internal_no_result_reason`). 한 시리즈는 4 h 전부 또는 0개.
 4. `lower_bound`·`upper_bound`는 둘 다 숫자이거나 둘 다 `null`(구간 없는 모델). 숫자일 때 `lower ≤ predicted ≤ upper`가 보장됩니다.
-5. `status`가 `SERVICE_REFERENCE`인 값을 "정확도 보증이 아닌 참고용"으로 취급하세요. 기본 `model_version`은 `lgbm-spread-v1`이며(`batch_key`도 이 이름), 이전 배치는 `lgbm-price-v1`입니다.
+5. `status`가 `SERVICE_REFERENCE`인 값을 "정확도 보증이 아닌 참고용"으로 취급하세요. 운영 배치의 `model_version`은 `lgbm-price-v1`이며(`batch_key`도 이 이름으로 시작), `--model`을 생략한 실행(코드 기본값)은 `lgbm-spread-v1`을 냅니다(전 시리즈가 가격 전용이면 `lgbm-price-v1`, 3.2). 기록하는 모델 이름이 다르면 `batch_key`가 다릅니다.
 6. 종료 코드 4·3이면 산출물이 없습니다. 이전 날짜의 성공 배치를 쓸지는 BE·배치 정책에 속합니다(이 계약은 정하지 않음).

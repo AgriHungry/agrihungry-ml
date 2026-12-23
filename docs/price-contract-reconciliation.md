@@ -10,6 +10,15 @@
 > 낡은 서술 정정(2026-12-02, Orca task_b56139c5090c, ML `dev` `7f06185`): `docs/price-db-adapter-mapping.md`는 ML PR #16(`7f06185`)으로 `dev`에 병합됐습니다.
 > 병합된 파일은 `d3bb416`의 파일과 같은 blob(`55f19b0`)이므로 아래 "d3bb416 §n" 인용은 그대로 유효합니다. `683c812` 이후 `src/`·`config/` 변경은 없어 코드 인용도 유효합니다.
 > 병합은 팀 승인이 아니며 그 문서의 분류는 바꾸지 않았습니다. 병합 문서의 교차 검토는 [scrum66-team-contract-review.md](scrum66-team-contract-review.md)에 있습니다.
+>
+> 후속 결과 (2026-12-23 기준): 이 문서는 2026-12-02 시점(ML `683c812`)의 대조 기록이며 본문의 "ML에 적재기·서비스 예측 생산자·스케줄러 없음", `파일:줄` 인용은 그 시점 값입니다. 이후 달라진 것:
+> (1) DB 쓰기는 ML이 아니라 BE 일회성 적재기(`com.agrihungry.price.load`)가 ML 산출물(고정 표본 `market_rows.csv`, `forecast-batch.json`)을 읽어 합니다. 운영 DB에 KAMIS 실측이 적재돼 있고 가격 읽기 API가 켜져 있으며,
+> 서비스 `calc_rule_version` 이름은 BE 문서가 `REGION_MEDIAN_V1`로 정했습니다(2026-12-05, 적재 때 실행 설정으로 지정, [BE 가격 스키마](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/db/price.md) 머리말·5.1, [BE 적재 경로](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-72-be-batch-load.md)).
+> (2) 서비스 카탈로그는 14지역·12품목·166조합(`service-actual-v3`, 성남 바나나·춘천 시금치 제외)입니다([SCRUM-121](scrum121-item-expansion.md)). 6.5의 5 × 4 표본은 초기 탐색 범위였습니다.
+> (3) 6.2·R4의 0원 가격: ML PR #43(SCRUM-126, [`0699fdc`](https://github.com/AgriHungry/agrihungry-ml/commit/0699fdc))부터 수집·정규화가 0 이하 MARKET 가격을 `QUARANTINE_NONPOSITIVE_PRICE`로 격리하고 고정 표본에서 뺍니다(집계 중단·표본 전체 거부 방지). 0원은 유효 관측으로 적재되지 않습니다.
+> (4) 5장·R12의 `batch_key`·`model_version`·`prediction_interval`은 `service-forecast`가 만듭니다(`<model_version>-<yyyymmdd>`, 모델 이름, `D1_D7_D14_D28`, [예측 산출물 계약 5.1](service-forecast-contract.md)). 운영 모델은 `lgbm-price-v1`입니다.
+> (5) 3.3·6.7의 `price_source_market.first_observed_date`·`last_observed_date`: 2026-12-23 BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`로 삭제됐습니다. 시장별 관측일이 필요해지면 다시 설계합니다.
+> `COLLECTION_FAILED`를 만드는 생산자는 ML·BE 어느 쪽에도 없고(6.6), 실제 DB의 ML 계정·GRANT는 여전히 확인하지 못했습니다(6.7).
 
 ## 0. 표기와 전제
 
@@ -120,7 +129,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | `code_status=UNKNOWN` + `code=""` | `UNKNOWN` + `market_code=NULL` | `""` → `NULL` 변환 필요(CHECK `SQL:93-95`) |
 | `name`(응답 `marketname` 원문) | `source_market_name` VARCHAR(100) as_cs, 트림 없음 | 그대로 |
 | 지역 = 요청 `country_code` | `region_id` FK, 옮기지 않음 | 3.1 조회 결과 |
-| 없음 | `first_observed_date`/`last_observed_date` | 갱신 규칙 **[제안]**(d3bb416 §2.3: LEAST/GREATEST). `-` 행 포함 여부 **[미결]**(#17) |
+| 없음 | ~~`first_observed_date`/`last_observed_date`~~ → 삭제(2026-12-23) | ~~갱신 규칙 **[제안]**(d3bb416 §2.3: LEAST/GREATEST). `-` 행 포함 여부 **[미결]**(#17)~~ → 컬럼 삭제로 해당 없음. 필요해지면 다시 설계 |
 | 카탈로그 `markets[].market_type` | 없음 | BE에 대응 없음 |
 
 식별 키 **[스키마]**: `CONFIRMED` = `(region_id, market_code)` 유일, `UNKNOWN` = `(region_id, unknown_market_name)` 유일(생성 컬럼). 병합 컬럼 없음.
@@ -221,7 +230,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | 테이블 | BE §7 ML 최소 권한(문서) | 상태 |
 | --- | --- | --- |
 | `price_region`, `price_item` | SELECT | W1 결정 |
-| `price_source_market` | SELECT, INSERT, 컬럼 단위 UPDATE(`first/last_observed_date`, `updated_at`) | BE 제안 |
+| `price_source_market` | SELECT, INSERT, 컬럼 단위 UPDATE(~~`first/last_observed_date`,~~ `updated_at`). 두 컬럼은 2026-12-23 삭제 | BE 제안 |
 | `price_daily_actual` | SELECT, INSERT, UPDATE | BE 제안 |
 | `price_daily_actual_market` | SELECT, INSERT, DELETE | DELETE 범위는 W4 결정 |
 | `price_prediction_batch` | SELECT, INSERT, UPDATE(`status`, `generated_at`, `updated_at`) | BE 제안 |

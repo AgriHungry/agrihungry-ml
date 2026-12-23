@@ -13,19 +13,29 @@
 > - 2026-12-02 SCRUM-40 개정(문서만): 같은 관측 판단에서 `collection_ref`를 뺐습니다(5.3). 근거는 Notion `SCRUM-40 · collection_ref 발급과 실측 정정 경계`에서
 >   경민님이 채택한 방향이며 그 항목 상태는 `논의 중`, BE·ML 공동 확인 전입니다 — **팀 합의가 아닙니다.** 현재 ML 구현 증거와 이 방향은 5.5에서 구분합니다.
 >   이 개정은 BE 로컬 git 커밋 `569ecf51065f4cff81a415b3156070b9bfdc4400`(`docs/db/price.md` §5.4·§5.5·§8 #18·#20)과 대조했고(5.5), 운영 적재기는 구현하지 않았습니다.
+>
+> **구현 현황 (2026-12-23 기준):** 이 문서는 ML이 DB에 쓰는 어댑터를 가정하고 쓴 매핑이지만, 실제 적재는 **BE 일회성 적재기**(`com.agrihungry.price.load`)가 ML 산출물을 읽어 합니다.
+> ML 코드에는 여전히 DB 쓰기·어댑터가 없고(DB 접근은 `check-db-config --connect`의 `SELECT VERSION()`뿐) 아래 "ML 계정·ML이 보장·ML이 중단" 서술은 **적재기 설계 때의 계약 방향**입니다.
+> - 실측: ML은 `kamis-daily`로 고정 표본(`market_rows.csv`·`manifest.json`)을 만들고, BE 적재기가 시장 행에서 지역 대표 중앙값을 계산해 `price_daily_actual`에 씁니다. 서비스 `calc_rule_version` 이름은 `REGION_MEDIAN_V1`(BE 문서)입니다.
+>   `COLLECTION_FAILED`를 만드는 곳은 ML·BE 어느 쪽에도 없습니다. 0 이하 시장 가격은 ML이 수집·정규화에서 격리해 표본에 넣지 않습니다(3.1, SCRUM-126).
+> - 예측: ML `service-forecast`(SCRUM-116)가 `forecast_artifact.json`과 v2 머리 `forecast-batch.json`을 만들고(6.1), BE 적재기가 검증 후 `price_prediction_*`에 씁니다. 서비스는 14지역·12품목·166조합(`service-actual-v3`)입니다.
+> - 운영 일일 배치는 오전 10시(KST)에 시작합니다. 근거: [BE 가격 조회 API 8절](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/price/price-read-api.md),
+>   [BE 적재 경로](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-72-be-batch-load.md), [예측 산출물 계약](service-forecast-contract.md), [수집 이미지](scrum80-collector-image.md).
+> - 시장 관측일 컬럼: `price_source_market.first_observed_date`·`last_observed_date`는 2026-12-23 BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`로 삭제됐습니다. 본문의 시장 관측일 서술은 삭제를 반영해 고쳤습니다(2.3).
+> - 아래 `파일:줄` 인용은 작성 시점(`8dfaa88`)의 줄 번호이며 이후 코드 변경으로 어긋난 곳이 있습니다(고친 곳은 최신 줄). 함수 이름을 기준으로 읽으십시오.
 
 ## 0. 코드를 만들지 않은 이유
 
-어댑터(매핑·검증 함수)는 **호출할 정상 진입점이 아직 없어서** 만들지 않았습니다.
+어댑터(매핑·검증 함수)는 **호출할 정상 진입점이 없어서** 만들지 않았습니다(2026-12-01 기준). 2026-12-23 기준으로도 ML에는 어댑터가 없습니다. 적재는 BE 적재기가 ML 산출물 파일을 읽어 하기 때문입니다(위 구현 현황).
 
 | 후보 입력 | 현재 생산자 | 서비스 행을 만드는가 |
 | --- | --- | --- |
 | `DailyAggregate` (`preprocessing/region_daily.py`) | `baseline-compare`(오프라인 실험) 경로에서만 사용: `models/backtest.py`가 `aggregate`를 호출하고 `models/baselines.py`·`experiment_cli.py`는 타입·오류만 가져옴 | 아니오. 규칙 이름도 `REGION_MEDIAN_V1_PROVISIONAL`(실험용) |
-| 예측값 | `backtest.run_backtest` 안의 `dict[str, float \| None]`(사후 검증용 hindcast) | 아니오. 배치·모델 버전 개념 없음 |
+| 예측값 | (2026-12-01) `backtest.run_backtest` 안의 `dict[str, float \| None]`(사후 검증용 hindcast). 이후 `service-forecast`가 서비스 예측 산출물을 만듦(6.1) | 2026-12-01: 아니오. 배치·모델 버전 개념 없음 |
 | 시장 식별 | `kamis_quality.build_row` → `market_rows.csv` | 파일 산출만, DB 대상 없음 |
 
 호출자 없는 매핑 모듈은 검증되지 않는 죽은 코드가 되므로, 적재기(`local-db-integration.md` 4-4·4-5)를 만들 때 이 문서를 근거로
-함께 구현합니다. 아래 "어댑터 검증"은 그때 넣을 **중단(오류) 조건**입니다. 실측 값은 자르거나 반올림하거나 추정해 채우지 않으며,
+함께 구현하기로 했습니다(실제 적재기는 BE에 구현됐고 ML 쪽 어댑터는 만들지 않았습니다). 아래 "어댑터 검증"은 그때 넣을 **중단(오류) 조건**입니다. 실측 값은 자르거나 반올림하거나 추정해 채우지 않으며,
 예측값만 W3의 정해진 규칙(HALF_UP, 소수 넷째 자리)으로 양자화합니다.
 
 ## 1. 카탈로그 조회 (ML은 SELECT만, W1)
@@ -44,7 +54,7 @@ ML 계정은 `price_region`·`price_item`에 SELECT만 갖습니다(W1). 어댑�
 | 요청 `p_convert_kg_yn=N` | 없음(전제) | BE는 N 전제. `Y` 계열을 적재하려 하면 중단 |
 
 - 5개 키 조합의 `price_item` 행이 없으면 중단(`ITEM_NOT_IN_CATALOG`). 문자열 비교는 `utf8mb4_0900_as_cs`(대소문자·끝 공백 구분)이므로 정규화하지 않은 값으로 조회합니다.
-- **단위 변경(W1):** 원천 단위가 catalog 단위와 다르면 ML은 그 행을 격리하고(`kamis_quality.py:178`·`221`, `QUARANTINE_UNIT_MISMATCH`)
+- **단위 변경(W1):** 원천 단위가 catalog 단위와 다르면 ML은 그 행을 격리하고(`kamis_quality.build_row`·`disposition`, `QUARANTINE_UNIT_MISMATCH`)
   집계·적재하지 않습니다. 바뀐 단위는 **BE 카탈로그 관리자가 승인해 별도 `itemId`(새 `price_item` 행)로 등록**하며, 기존 행의 단위는 고치지 않습니다.
   등록 뒤에는 그 단위가 catalog 단위가 되는 ML 표본 카탈로그 갱신을 거쳐 새 item으로 적재됩니다(ML 카탈로그 갱신 절차는 적응 작업, 9.2).
 - `active=false`인 지역·품목에 실측·예측을 써도 되는지는 **미결 A1**(9.3).
@@ -62,17 +72,17 @@ ML 계정은 `price_region`·`price_item`에 SELECT만 갖습니다(W1). 어댑�
 | `name` (= 응답 `marketname` 원문, `_src_str`로 그대로 보존) | `source_market_name` | 원문 그대로. 트림·정규화 없음. 100자 초과면 중단(자르지 않음) |
 | 지역 = `SeriesKey.country_code` | `region_id` | 1장 조회 결과 |
 
-ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:187-189`)는 공식 코드표(`config/kamis_sample_catalog.json`)의 같은 지역 시장
+ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:202-204`)는 공식 코드표(`config/kamis_sample_catalog.json`)의 같은 지역 시장
 목록에서 응답 `marketname`과 **이름이 정확히 같은** 시장을 찾고(`kamis_catalog.Region.market_code_for`), 찾은 코드가 비어 있지 않으면
 `OFFICIAL_TABLE`, 비어 있으면(못 찾으면) 코드 `""` + `UNKNOWN`을 붙입니다. 카탈로그 시장코드는 로드 때 `^\d{7}$`로 검증되므로
-(`kamis_catalog.py:40`) 생산자가 내는 `OFFICIAL_TABLE` 코드는 항상 7자리입니다. BE의 "지역코드 + 시장명으로 확인한 시장코드"와 같은
+(`kamis_catalog.py:42`) 생산자가 내는 `OFFICIAL_TABLE` 코드는 항상 7자리입니다. BE의 "지역코드 + 시장명으로 확인한 시장코드"와 같은
 판정이므로 상태 어휘 변환과 `UNKNOWN`의 `""` → `NULL` 변환만 필요합니다.
 
 ### 2.2 식별·쓰기 규칙
 
 1. `CONFIRMED`: `(region_id, market_code)`로 SELECT.
-   - 없음 → INSERT(`first/last_observed_date`, `created_at`, `updated_at` 채움).
-   - 있음 + `source_market_name`이 응답 원문과 **바이트 단위로 같음** → 관측일만 갱신(2.3).
+   - 없음 → INSERT(`created_at`, `updated_at` 채움).
+   - 있음 + `source_market_name`이 응답 원문과 **바이트 단위로 같음** → 무변경(갱신하던 관측일 컬럼은 삭제, 2.3).
    - 있음 + 이름 다름 → **적재 중단, 검토 대상 보고**(이름 덮어쓰기 금지). 이 중단은 ML 제안이며, BE 스키마는 "병합·식별 컬럼 변경 없음"까지만 강제합니다.
 2. `UNKNOWN`: `(region_id, unknown_market_name = 원문)`으로 SELECT, 없으면 INSERT. `unknown_market_name`은 생성 컬럼이라 쓰지 않습니다.
 3. 같은 지역·같은 이름의 `UNKNOWN`·`CONFIRMED` 행을 합치거나 서로 옮기지 않습니다. 기존 행의 식별 컬럼은 UPDATE하지 않습니다(BE §7의 컬럼 단위 권한 제안과 일치).
@@ -81,12 +91,10 @@ ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:187-189`)는 공식 �
 매핑되지 않고 **새 `UNKNOWN` 행**이 됩니다. 1번의 "이름 다름 → 중단"은 응답이 아니라 **ML 카탈로그의 시장명이 바뀐 경우**에만 일어납니다.
 병합 금지와는 맞으며, 그 사실을 남길 검토 기록 절차는 미결입니다(9.3).
 
-### 2.3 관측일
+### 2.3 관측일 (컬럼 삭제로 해당 없음)
 
-- (제안, BE 초안에 갱신 규칙 없음) `first_observed_date = LEAST(기존, 이번 최소일)`, `last_observed_date = GREATEST(기존, 이번 최대일)`
-  (NULL이면 이번 값). 과거 구간 재적재·백필에서도 값이 줄지 않습니다.
-- **"관측"에 `-`(DASH) 행을 넣는지는 미결 A2.** 넣는다면 `DailyAggregate`만으로는 부족합니다(9.2 M2): `DailyAggregate.markets`는
-  **VALID 시장만** 담고 DASH 시장은 개수(`dash_count`)만 남기므로, DASH만 있던 시장의 등록·관측일은 `market_rows.csv`(시장 행)를 함께 읽어야 얻습니다.
+- **2026-12-23:** BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`가 `price_source_market`의 `first_observed_date`·`last_observed_date`를 삭제했습니다(두 컬럼을 채우는 코드가 없었습니다). BE 적재기는 시장 행을 시장 코드·이름과 시각 컬럼만으로 넣습니다.
+- 이 절에 있던 갱신 규칙 제안(LEAST/GREATEST)과 `-`(DASH) 행 포함 여부(A2)는 대상 컬럼이 없어 해당 없음입니다. 시장별 관측일이 필요해지면 다시 설계합니다.
 
 ## 3. 지역 대표 실측 `price_daily_actual` (+ `_market`)
 
@@ -105,14 +113,15 @@ ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:187-189`)는 공식 �
 | `dash_count` | `missing_market_count` | 이름만 다름 |
 | `unknown_valid_count` | 없음 | 쓰지 않음(`_market` 링크 + 시장 상태 조인으로 재구성 가능) |
 | `markets` (VALID 시장, 정렬) | `price_daily_actual_market` 행들 | 시장마다 2장 규칙으로 얻은 `source_market_id` + 같은 `region_id`. MISSING은 링크 0행 |
-| `RULE_VERSION` 상수 | `calc_rule_version` | 서비스용 값은 미결(9.3). 현재 `REGION_MEDIAN_V1_PROVISIONAL`은 실험용이라 서비스 적재에 쓰지 않음 |
+| `RULE_VERSION` 상수 | `calc_rule_version` | `REGION_MEDIAN_V1_PROVISIONAL`은 실험용이라 서비스 적재에 쓰지 않음. 서비스 이름은 BE 문서가 `REGION_MEDIAN_V1`로 정함(2026-12-05, 적재 실행 설정) |
 | (없음) | `collection_ref` | 현재 생산자 없음(9.2 M5). `TRADED`/`MISSING`은 `NULL`. 이 컬럼 값은 같은 관측 판단(5.3)에 쓰이지 않음 |
 | (없음) | `created_at`, `updated_at` | 4장 |
 
 BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`, `valid_market_count ≥ 1`;
 `MISSING` → `price NULL`, `valid=0`, `dash_count ≥ 1`(그날 셀이 비어 있지 않음). 어댑터는 그래도 쓰기 전 같은 조건을 확인하고 어긋나면 중단합니다.
 
-분류와 집계는 다릅니다. 분류 `parse_price`는 `"0"`·`"1,234.5"`도 `VALID`로 받습니다(`kamis_quality.py:61`, `:81-96`). 집계 `region_daily`가 `VALID` 행 중 정수가 아닌 값은 `VALID_WITHOUT_INTEGER_PRICE`, 0 이하는 `NONPOSITIVE_PRICE`로 **실행 전체를 중단**합니다(`region_daily.py:163-169`, 격리 아님). 그래서 0·소수 가격은 `TRADED`로 가지 않습니다(근거: `scrum66-team-contract-review.md` F3).
+분류와 집계는 다릅니다. 분류 함수 `parse_price`는 `"0"`·`"1,234.5"`도 `VALID`로 받습니다(`kamis_quality.py:83-96`). 집계 `region_daily`가 `VALID` 행 중 정수가 아닌 값은 `VALID_WITHOUT_INTEGER_PRICE`, 0 이하는 `NONPOSITIVE_PRICE`로 **실행 전체를 중단**합니다(`region_daily.py:163-169`, 격리 아님). 그래서 0·소수 가격은 `TRADED`로 가지 않습니다(근거: `scrum66-team-contract-review.md` F3).
+**2026-12-23 정정(SCRUM-126, ML PR #43, [`0699fdc`](https://github.com/AgriHungry/agrihungry-ml/commit/0699fdc)):** 정규화 `build_row`는 MARKET 행의 가격이 0이거나 음수이면 `parse_price` 결과를 덮어써 `price_status=NONPOSITIVE`, 처분 `QUARANTINE_NONPOSITIVE_PRICE`(`price_krw` 빈값)로 **격리**합니다. 이 행은 `market_rows.csv`에서도 빠져 고정 표본·집계·적재 입력에 들어가지 않고(원본은 `rows.csv`·`quarantine.csv`에 남고 manifest가 셈) 0원이 유효 관측으로 적재되지 않습니다. 소수 가격(`"1,234.5"`)은 이전처럼 `VALID`로 분류되고 집계가 중단합니다. 위 집계의 `NONPOSITIVE_PRICE` 중단은 방어선으로 남아 있습니다.
 
 ### 3.2 정밀도 (실측은 정확한 값만)
 
@@ -132,7 +141,8 @@ BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`,
 
 - `created_at`·`updated_at`·`generated_at`은 DEFAULT가 없어 ML이 채웁니다. 값 = **KST 벽시계**의 naive `datetime`(마이크로초).
   호스트 타임존과 무관하게 `ZoneInfo("Asia/Seoul")`로 만든 뒤 tzinfo를 뗍니다. `DATETIME`은 세션 `time_zone`의 영향을 받지 않습니다.
-- 현재 ML에는 이 시계 함수가 없습니다(적재기와 함께 추가).
+- (2026-12-01) 당시 ML에는 이 시계 함수가 없었습니다. 현재 `service-forecast`는 `generated_at`을 KST 벽시계(offset 없음, `YYYY-MM-DDTHH:MM:SS`)로 쓰고 `kamis-daily`는 고정 오프셋 UTC+9로 KST 날짜를 정합니다.
+  DB의 `created_at`·`updated_at`은 BE 적재기가 KST 시계(`PriceLoadConfiguration.kst`)로 채웁니다.
 
 ## 5. 트랜잭션·멱등성 경계 (실측, W2)
 
@@ -146,11 +156,11 @@ BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`,
 
 **적재 단위(예: 한 시리즈 = 지역·item의 날짜 구간) 하나 = 트랜잭션 하나**(단위 크기는 구현 때 행 수를 보고 정함). 그 안에서 순서대로:
 
-1. 그 단위에 나오는 시장 등록·관측일 갱신(2장).
+1. 그 단위에 나오는 시장 등록(2장).
 2. 날짜마다 5.3 규칙에 따라 `price_daily_actual` INSERT/UPDATE/무변경 → `id` 확보 → `_market` 링크 INSERT(정정이면 교체, 5.4).
 3. 커밋. 어느 단계든 실패하면 롤백(실측 행과 링크가 따로 남지 않음 — 행 수 = `valid_market_count`는 CHECK로 표현할 수 없어 같은 트랜잭션에서 ML이 보장).
 
-현재 범위에서 동시 적재기는 없다고 가정합니다(스케줄러 없음).
+(2026-12-01 가정) 현재 범위에서 동시 적재기는 없다고 가정합니다. 2026-12-23 기준 일일 배치(오전 10시 KST)가 있으며 같은 날 중복·동시 실행을 피하는 잠금은 호출 스크립트 몫입니다([수집 이미지 4장](scrum80-collector-image.md)).
 
 ### 5.3 재실행 규칙 (같은 키 `(region_id, item_id, price_date)`, W2)
 
@@ -212,7 +222,12 @@ BE 로컬 git 커밋 `569ecf5`(BE `docs/db/price.md` §5.4·§5.5·§8 #18·#20)
 
 ## 6. 예측 `price_prediction_batch` / `_result`
 
-### 6.1 값 매핑 (현재 ML에 대응 타입 없음)
+### 6.1 값 매핑 (2026-12-01 작성 시점에는 ML에 대응 타입이 없었음)
+
+> 2026-12-23 정정: SCRUM-116 이후 `service-forecast`가 서비스 예측 산출물을 만듭니다. 아래 표는 작성 시점 값이고 이 정정이 최신입니다.
+> `batch_key` = `<model_version>-<yyyymmdd(기준일)>`(A6), `model_version` = 모델 이름(M6), `prediction_interval` = `D1_D7_D14_D28`(M7), `generated_at` = KST 벽시계 문자열,
+> `lower_bound`·`upper_bound` = 10·90% 분위수(모델이 구간을 내면 둘 다 값, 아니면 둘 다 `null`), 예측점 = h 1·7·14·28일. 근거: [예측 산출물 계약 5.1](service-forecast-contract.md),
+> `models/service_forecast.py`의 `build_header`. 6.2의 변환·검사는 ML이 아니라 BE 적재기(`ForecastArtifact`)가 DB 쓰기 전에 수행합니다(ML의 내보내기 전 검사와 별개).
 
 | ML 근원 | BE | 상태 |
 | --- | --- | --- |
@@ -228,7 +243,7 @@ BE 로컬 git 커밋 `569ecf5`(BE `docs/db/price.md` §5.4·§5.5·§8 #18·#20)
 | 없음 | `lower_bound`, `upper_bound` | 검증되지 않은 구간은 **`NULL`**. 값을 공급하면 `predicted`와 같은 6.2 변환·양수 검사(양자화 전후)와 순서 검사 |
 | `Task.cutoff`(= 기준일 − lag, 실험 가정) | 없음 | 정보 마감 시점 저장 안 함(9.3) |
 
-`backtest`의 예측은 **사후 검증(hindcast)** 이므로 서비스 예측 배치로 적재하지 않습니다. 서비스 예측 생산자는 아직 없습니다.
+`backtest`의 예측은 **사후 검증(hindcast)** 이므로 서비스 예측 배치로 적재하지 않습니다. (2026-12-01) 서비스 예측 생산자는 아직 없었습니다. (2026-12-23) 현재 서비스 예측 생산자는 `service-forecast`입니다.
 
 ### 6.2 예측값 정밀도 변환 (W3)
 
@@ -296,7 +311,7 @@ BE 로컬 git 커밋 `569ecf5`(BE `docs/db/price.md` §5.4·§5.5·§8 #18·#20)
 | ML 산출 | BE 스키마 | 영향 |
 | --- | --- | --- |
 | L0 원천 응답 + manifest(`data/raw`) | 없음(파일 보존이 결정 방향) | 해당 없음 |
-| L1 시장 행(`market_rows.csv`, 가격 포함) | 없음(BE 미결: L1 저장 여부) | `local-db-integration.md` 4-5의 "L0 → L1 행 적재"는 대상 테이블이 없음. 시장 단위 가격은 DB에 남지 않고 `price_source_market`(식별·관측일)만 남음 |
+| L1 시장 행(`market_rows.csv`, 가격 포함) | 없음(BE 미결: L1 저장 여부) | `local-db-integration.md` 4-5의 "L0 → L1 행 적재"는 대상 테이블이 없음. 시장 단위 가격은 DB에 남지 않고 `price_source_market`(식별)만 남음 |
 | 수집 실행·시도 기록(manifest·`checkpoint.json`) | 없음, `collection_ref` 문자열만 | 9.2 M5. 새 실행 식별자의 수집 이력과 정정 기록(5.4)은 DB가 아닌 이 아티팩트 계열에 남음(5.5, 위치·키는 미결 A10) |
 | `source_fetch` 등 초안 테이블 이름 | 없음 | `local-db-integration.md` 4-1의 초안 묶음은 BE 스키마와 다름(문서 갱신은 스키마 합의 뒤) |
 
@@ -329,8 +344,8 @@ W2의 "같은 값"은 5.3이 2026-12-02 SCRUM-40 방향에 따라 `collection_re
 
 | # | 내용 | 근거 | 처리 |
 | --- | --- | --- | --- |
-| M1 | 시장 상태 표현 변환: ML은 코드 있음 = `OFFICIAL_TABLE` + 7자리 코드, 코드 없음 = `UNKNOWN` + `""`. BE는 `CONFIRMED` + NOT NULL·비어 있지 않은 코드, `UNKNOWN` + `NULL`. 즉 `OFFICIAL_TABLE`→`CONFIRMED`(코드 그대로), `UNKNOWN`의 `""`→`NULL` | `kamis_quality.py:188-189`, `region_daily.py:82`·`127-131` / SQL `ck_price_source_market_code_status` | 어댑터에서 변환(ML 파일 형식은 고정 표본 체크섬과 묶여 있어 바꾸지 않음) |
-| M2 | `DailyAggregate`는 DASH 시장의 식별을 버림 → DASH만 있던 시장의 등록·관측일을 만들 수 없음 | `region_daily.py:194`(`markets=tuple(sorted(valid))`) | A2 결정 후, 필요하면 적재기가 `market_rows.csv`도 입력으로 받음 |
+| M1 | 시장 상태 표현 변환: ML은 코드 있음 = `OFFICIAL_TABLE` + 7자리 코드, 코드 없음 = `UNKNOWN` + `""`. BE는 `CONFIRMED` + NOT NULL·비어 있지 않은 코드, `UNKNOWN` + `NULL`. 즉 `OFFICIAL_TABLE`→`CONFIRMED`(코드 그대로), `UNKNOWN`의 `""`→`NULL` | `kamis_quality.py:203-204`, `region_daily.py:80-82`·`126-131` / SQL `ck_price_source_market_code_status` | 어댑터에서 변환(ML 파일 형식은 고정 표본 체크섬과 묶여 있어 바꾸지 않음) |
+| M2 | `DailyAggregate`는 DASH 시장의 식별을 버림 → DASH만 있던 시장을 등록할 수 없음 | `region_daily.py:194`(`markets=tuple(sorted(valid))`) | 필요하면 적재기가 `market_rows.csv`도 입력으로 받음 |
 | M5 | `COLLECTION_FAILED`·`collection_ref` 생산자 없음. ML 근거(manifest·checkpoint)는 시도 단위 파일이고 단일 실행 ID가 `DailyAggregate`에 없음 | `region_daily.py` 타입 | 형식 결정(A10) 전에는 `COLLECTION_FAILED`를 쓰지 않고, `TRADED`/`MISSING`의 `collection_ref`는 `NULL`. 식별자가 발급돼도 5.3 비교에는 쓰이지 않고 수집 이력(5.5)에만 남음 |
 | — | 정정 아티팩트(5.4)의 파일 형식·위치, 확정 쓰기, 체크섬 | W2 | 기존 수집 아티팩트 규칙(배타 생성·체크섬) 재사용 |
 | — | W1 뒤 ML 표본 카탈로그를 새 item 단위로 갱신하는 절차 | W1 | 카탈로그 갱신과 함께 |
@@ -341,14 +356,14 @@ W2의 "같은 값"은 5.3이 2026-12-02 SCRUM-40 방향에 따라 `collection_re
 | # | 질문 | 결정 주체 |
 | --- | --- | --- |
 | A1 | `active=false` 지역·품목에 실측·예측을 써도 되는가 | BE·ML |
-| A2 | 시장 관측일에 `-` 행을 포함하는가 | BE·ML (D17) |
-| A6 | `batch_key` 형식 | ML |
+| A2 | 시장 관측일에 `-` 행을 포함하는가 — **해당 없음(2026-12-23)**: 컬럼 삭제로 닫음(2.3) | BE·ML (D17) |
+| A6 | `batch_key` 형식 — **해소(2026-12-23)**: `<model_version>-<yyyymmdd(기준일)>`([예측 산출물 계약 5.1](service-forecast-contract.md)) | ML |
 | A7 | 같은 `batch_key`로 재시도 시 기존 `RUNNING`/`FAILED` 처리 (`SUCCEEDED` 되돌림 금지는 6.3 제안) | BE·ML |
 | A8 | 오래된 `RUNNING` 배치 정리 | BE·ML |
 | A10 | 새 수집 실행 식별자(`collection_ref`)의 발급 주체·시점·형식, 수집 이력의 저장 위치·키(5.5), 기존 `NULL` 행에 첫 값을 채울지, `COLLECTION_FAILED` 생성 근거, `COLLECTION_FAILED` 행의 `calc_rule_version` 값 | BE·ML (D19·D23; BE #5·#20) |
 | A11 | 정정 승인 주체·절차(W2는 승인된 정정의 기록·적용 방식만 정함), 기존 `COLLECTION_FAILED` 행에 다른 `collection_ref`의 반복 실패가 올 때 `collection_ref` 갱신 여부·`updated_at` 처리(5.3·BE #18; "같은 값 → 무변경"은 실패 행에 확장하지 않음) | BE·ML |
-| M6 | `model_version` 발급(`Forecaster.name`은 모델 종류 이름, `baselines.py:85`) | D24 |
-| M7 | `prediction_interval` 허용 값과 ML `horizon`(일 수, `backtest.py:63`)의 관계. horizon은 `target_date − base_date`로 복원 가능 | D21·D22 |
-| — | 서비스용 `calc_rule_version` 값 | D18 |
+| M6 | `model_version` 발급(`Forecaster.name`은 모델 종류 이름, `baselines.py` `Forecaster.name`) — **해소(2026-12-23)**: `service-forecast`가 모델 이름(현재 운영 `lgbm-price-v1`)을 씀 | D24 |
+| M7 | `prediction_interval` 허용 값과 ML `horizon`(일 수, `backtest.py`)의 관계. horizon은 `target_date − base_date`로 복원 가능 — **해소(2026-12-23)**: 서비스 배치는 `D1_D7_D14_D28`(h 1·7·14·28 전부) | D21·D22 |
+| — | 서비스용 `calc_rule_version` 값 — **해소(2026-12-23)**: BE 문서가 `REGION_MEDIAN_V1`로 정함(2026-12-05) | D18 |
 | — | 시장 이름 변경·재등장 검토 기록 절차 | D17 |
-| — | 지원 지역·품목·간격(W30), 정보 마감 시점 저장, `target_date`·`base_date` 관계, 시장 단위 원천(L1) 저장, 원천의 실제 0원 유효 가격 처리, 테이블·컬럼·계정 이름 | BE 문서 미결 그대로 |
+| — | 지원 지역·품목·간격(W30), 정보 마감 시점 저장, `target_date`·`base_date` 관계, 시장 단위 원천(L1) 저장, 원천의 실제 0원 유효 가격 처리(2026-12-23: ML이 0 이하 MARKET 가격을 격리해 유효 관측으로 내지 않음, 3.1), 테이블·컬럼·계정 이름 | BE 문서 미결 그대로 |

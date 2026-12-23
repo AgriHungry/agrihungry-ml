@@ -3,6 +3,13 @@
 > 조사·수집일 2026-12-11. 조사 기간 **2025-12-01 ~ 2026-11-30**, 14지역. 가격 원값은 이 문서에 없습니다.
 > 서비스 품목·조합의 원본은 [`config/kamis_service_catalog.json`](../config/kamis_service_catalog.json)(`scrum121-service-items-v1`)이고,
 > 후보 목록은 [`config/kamis_candidate_catalog.json`](../config/kamis_candidate_catalog.json)입니다. 모델은 `lgbm-price-v1` 그대로입니다.
+>
+> 후속 결과 (2026-12-23 기준): 이 문서의 서비스 범위(12품목·14지역·166조합, 성남 바나나·춘천 시금치 제외)는 그대로 운영 범위가 됐고 BE는 같은
+> 코드·단위로 품목 10행(`V202612111000`)과 목록 `service-actual-v3`를 반영했습니다([BE 가격 스키마 3.3](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/db/price.md)).
+> 6.1에서 "미확인"이던 **0원 가격**은 이후 일일 적재에서 BE 검증이 표본 전체를 거부하는 문제로 나타났고, ML PR #43(SCRUM-126, [`0699fdc`](https://github.com/AgriHungry/agrihungry-ml/commit/0699fdc))이
+> 0 이하 MARKET 가격을 `QUARANTINE_NONPOSITIVE_PRICE`로 격리해 고정 표본(`market_rows.csv`·`market_observations.csv`)에서 뺍니다(원본·격리 행은 `rows.csv`·`quarantine.csv`에 남고 manifest에 셉니다).
+> 운영 모델은 `lgbm-price-v1`이며 SCRUM-125(도매 격차)·SCRUM-127(개선 후보)로 서비스 모델은 바뀌지 않았습니다([SCRUM-127](scrum127-forecast-improvements.md)).
+> 아래 본문은 2026-12-11 기록이며 숫자는 바꾸지 않았습니다.
 
 ## 1. 결론
 
@@ -181,7 +188,7 @@
   (`price_history.csv`는 `service-forecast` 입력 형식). 합치기: `tools/scrum121_cv.py combine`.
 - 요청 구간 밖 행(원천의 하루 조각 확장, [원천 계약](kamis-source-contract.md)) 외의 격리 행은 없었습니다(단위·종류명이 과거에도 같음).
 - 가격이 `0`인 원천 행이 하나 있습니다(고구마, 포항, 2025-01-09, 한 시장). `region_daily.aggregate`는 0 이하를 거부하므로 합칠 때 결측으로
-  바꿨습니다. **일일 운영 표본에 0이 오면 BE 적재·집계가 어떻게 처리하는지는 미확인**입니다.
+  바꿨습니다. **일일 운영 표본에 0이 오면 BE 적재·집계가 어떻게 처리하는지는 미확인**입니다. (→ 후속: 머리말의 SCRUM-126. 지금은 수집 단계에서 격리되어 고정 표본에 들어가지 않습니다.)
 - 성남·고양·용인·천안(`3112`·`3138`·`3145`·`3411`)은 2023-07부터 값이 있습니다. 바나나는 일부 지역의 시작이 더 늦습니다.
 - 강릉의 새 품목은 있는 만큼만 수집했고 공백을 메우지 않았습니다.
 
@@ -247,7 +254,7 @@
 ## 8. 남은 위험
 
 - **BE 미등록 상태의 배포**: 이 이미지가 배포되면 일일 표본과 예측 산출물에 BE가 모르는 10개 품목과 28이 아닌 시리즈 수가 나갑니다.
-  BE가 건너뛰는지 거부하는지 확인하기 전에는 배포하지 않는 것이 안전합니다.
+  BE가 건너뛰는지 거부하는지 확인하기 전에는 배포하지 않는 것이 안전합니다. (→ 후속: BE가 확인한 순서는 BE 먼저 배포 → 새 품목 과거 실측 적재 → ML 이미지 교체이며, BE 카탈로그에 없는 시리즈가 예측 산출물에 있으면 예측 배치 전체가 실패합니다. [BE 가격 스키마 3.3](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/db/price.md), [BE 예측 적재](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-122-service-forecast-load.md))
 - **누락 허용**: 비례 규칙(166 중 143)은 한 품목 전체가 빠져도 통과합니다([예측 계약](service-forecast-contract.md) 5장).
 - **일괄 실패**: 시리즈가 6배가 되어, 한 시리즈의 분위수 역전이나 기준가 대비 0.5~2배 이탈로 배치 전체가 거부될 기회도 늘었습니다.
   확인한 세 기준일에서는 통과했습니다.

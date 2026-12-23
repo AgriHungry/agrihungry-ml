@@ -1,5 +1,7 @@
 # SCRUM-69 모델 비교와 후보 품목·지원 범위 근거 (2026-12-03)
 
+> 후속 결과 (2026-12-23 기준): 1·5장의 "persistence를 현재 선택 모델로 둔다"와 양파·사과 5지역 지원 제안은 2026-12-03 시점의 제안입니다. 이후 사용자 결정(2026-12-09)으로 가격 전용 LightGBM이 `lgbm-price-v1`로 운영에 나갔고([SCRUM-115 보충](scrum115-boosting-candidate.md), [service-forecast-contract.md](service-forecast-contract.md)) 지금도 같은 모델입니다. 지원 범위는 14지역 · 12품목 중 166조합으로 확대됐습니다([SCRUM-121](scrum121-item-expansion.md)). 이 문서의 릿지 후보는 채택되지 않았고, 7장의 장기(h=365) 평가도 서비스에 반영되지 않았습니다(서비스는 h = 1·7·14·28).
+
 > **상태: 근거 정리와 지원 범위 *제안*. 최종 모델·지원 품목 결정이 아닙니다.** 미래 날짜 예측·운영 배치는 없습니다.
 > 작성 Claude Code · 브랜치 `feat/SCRUM-69-model-selection`, 기준 origin/dev `abaf6da`. KAMIS 호출 0, DB·인증 정보 0, 표본 읽기 전용.
 > 표기: **[관측]** 이번에 잰 값 · **[해석]** 추론 · **[제안]** 팀 결정이 필요한 안.

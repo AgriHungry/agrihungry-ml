@@ -3,9 +3,9 @@
 Public data portal service ``AsosDalyInfoService/getWthrDataList`` (data.go.kr). One station
 per request, paged. Safety rules:
 
-* the service key is read from the process environment (``KMA_SERVICE_KEY``) or an env file and
-  is never written to disk, logged or put in an error message (every message goes through
-  :func:`redact`);
+* the service key (``KMA_SERVICE_KEY``) is read by the rule of :mod:`agrihungry_ml.config`
+  (process environment, else ``.env.local`` or an explicit env file) and is never written to
+  disk, logged or put in an error message (every message goes through :func:`redact`);
 * total requests per run directory are capped (``max_requests``, retries included) and counted
   in an append-only ``calls.jsonl`` that holds no key, so the cap also holds across restarts;
 * requests start at least ``min_interval_s`` apart; a failed request is retried once;
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 import time
 import urllib.error
 import urllib.parse
@@ -31,7 +30,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from dotenv import dotenv_values
+from agrihungry_ml.config import read_variables
 
 ENDPOINT = "https://apis.data.go.kr/1360000/AsosDalyInfoService/getWthrDataList"
 KEY_VARIABLE = "KMA_SERVICE_KEY"
@@ -51,13 +50,18 @@ class KmaError(RuntimeError):
 
 
 def load_key(env_file: Path | None) -> str:
-    """Return the service key from the environment or ``env_file`` (never printed)."""
-    value = os.environ.get(KEY_VARIABLE)
-    if not value and env_file is not None and env_file.is_file():
-        value = dotenv_values(env_file).get(KEY_VARIABLE)
-    if not value:
-        raise KmaError(f"{KEY_VARIABLE} is not set (environment or --env-file)")
-    return value.strip()
+    """Return the service key (never printed), read as :func:`config.load_config` reads its keys.
+
+    An explicit ``env_file`` that does not exist raises ``config.EnvFileNotFoundError``.
+    """
+    path, _, values = read_variables((KEY_VARIABLE,), env_file)
+    if KEY_VARIABLE not in values:
+        raise KmaError(
+            f"{KEY_VARIABLE} is not set: set the environment variable, or add it to {path} "
+            "(without --env-file: .env.local in the current directory). A defined "
+            "environment variable, even blank, overrides the file."
+        )
+    return values[KEY_VARIABLE]
 
 
 def redact(text: str, key: str) -> str:
