@@ -17,6 +17,7 @@
 > (2) 서비스 카탈로그는 14지역·12품목·166조합(`service-actual-v3`, 성남 바나나·춘천 시금치 제외)입니다([SCRUM-121](scrum121-item-expansion.md)). 6.5의 5 × 4 표본은 초기 탐색 범위였습니다.
 > (3) 6.2·R4의 0원 가격: ML PR #43(SCRUM-126, [`0699fdc`](https://github.com/AgriHungry/agrihungry-ml/commit/0699fdc))부터 수집·정규화가 0 이하 MARKET 가격을 `QUARANTINE_NONPOSITIVE_PRICE`로 격리하고 고정 표본에서 뺍니다(집계 중단·표본 전체 거부 방지). 0원은 유효 관측으로 적재되지 않습니다.
 > (4) 5장·R12의 `batch_key`·`model_version`·`prediction_interval`은 `service-forecast`가 만듭니다(`<model_version>-<yyyymmdd>`, 모델 이름, `D1_D7_D14_D28`, [예측 산출물 계약 5.1](service-forecast-contract.md)). 운영 모델은 `lgbm-price-v1`입니다.
+> (5) 3.3·6.7의 `price_source_market.first_observed_date`·`last_observed_date`: 2026-12-23 BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`로 삭제됐습니다. 시장별 관측일이 필요해지면 다시 설계합니다.
 > `COLLECTION_FAILED`를 만드는 생산자는 ML·BE 어느 쪽에도 없고(6.6), 실제 DB의 ML 계정·GRANT는 여전히 확인하지 못했습니다(6.7).
 
 ## 0. 표기와 전제
@@ -128,7 +129,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | `code_status=UNKNOWN` + `code=""` | `UNKNOWN` + `market_code=NULL` | `""` → `NULL` 변환 필요(CHECK `SQL:93-95`) |
 | `name`(응답 `marketname` 원문) | `source_market_name` VARCHAR(100) as_cs, 트림 없음 | 그대로 |
 | 지역 = 요청 `country_code` | `region_id` FK, 옮기지 않음 | 3.1 조회 결과 |
-| 없음 | `first_observed_date`/`last_observed_date` | 갱신 규칙 **[제안]**(d3bb416 §2.3: LEAST/GREATEST). `-` 행 포함 여부 **[미결]**(#17) |
+| 없음 | ~~`first_observed_date`/`last_observed_date`~~ → 삭제(2026-12-23) | ~~갱신 규칙 **[제안]**(d3bb416 §2.3: LEAST/GREATEST). `-` 행 포함 여부 **[미결]**(#17)~~ → 컬럼 삭제로 해당 없음. 필요해지면 다시 설계 |
 | 카탈로그 `markets[].market_type` | 없음 | BE에 대응 없음 |
 
 식별 키 **[스키마]**: `CONFIRMED` = `(region_id, market_code)` 유일, `UNKNOWN` = `(region_id, unknown_market_name)` 유일(생성 컬럼). 병합 컬럼 없음.
@@ -229,7 +230,7 @@ ML 쪽 조회 키(**[제안]**, d3bb416 §1): 5개 컬럼 정확 일치로 `pric
 | 테이블 | BE §7 ML 최소 권한(문서) | 상태 |
 | --- | --- | --- |
 | `price_region`, `price_item` | SELECT | W1 결정 |
-| `price_source_market` | SELECT, INSERT, 컬럼 단위 UPDATE(`first/last_observed_date`, `updated_at`) | BE 제안 |
+| `price_source_market` | SELECT, INSERT, 컬럼 단위 UPDATE(~~`first/last_observed_date`,~~ `updated_at`). 두 컬럼은 2026-12-23 삭제 | BE 제안 |
 | `price_daily_actual` | SELECT, INSERT, UPDATE | BE 제안 |
 | `price_daily_actual_market` | SELECT, INSERT, DELETE | DELETE 범위는 W4 결정 |
 | `price_prediction_batch` | SELECT, INSERT, UPDATE(`status`, `generated_at`, `updated_at`) | BE 제안 |

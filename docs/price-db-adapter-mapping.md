@@ -21,6 +21,7 @@
 > - 예측: ML `service-forecast`(SCRUM-116)가 `forecast_artifact.json`과 v2 머리 `forecast-batch.json`을 만들고(6.1), BE 적재기가 검증 후 `price_prediction_*`에 씁니다. 서비스는 14지역·12품목·166조합(`service-actual-v3`)입니다.
 > - 운영 일일 배치는 오전 10시(KST)에 시작합니다. 근거: [BE 가격 조회 API 8절](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/price/price-read-api.md),
 >   [BE 적재 경로](https://github.com/AgriHungry/agrihungry-back-spring/blob/main/docs/verification/SCRUM-72-be-batch-load.md), [예측 산출물 계약](service-forecast-contract.md), [수집 이미지](scrum80-collector-image.md).
+> - 시장 관측일 컬럼: `price_source_market.first_observed_date`·`last_observed_date`는 2026-12-23 BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`로 삭제됐습니다. 본문의 시장 관측일 서술은 삭제를 반영해 고쳤습니다(2.3).
 > - 아래 `파일:줄` 인용은 작성 시점(`8dfaa88`)의 줄 번호이며 이후 코드 변경으로 어긋난 곳이 있습니다(고친 곳은 최신 줄). 함수 이름을 기준으로 읽으십시오.
 
 ## 0. 코드를 만들지 않은 이유
@@ -80,8 +81,8 @@ ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:202-204`)는 공식 �
 ### 2.2 식별·쓰기 규칙
 
 1. `CONFIRMED`: `(region_id, market_code)`로 SELECT.
-   - 없음 → INSERT(`first/last_observed_date`, `created_at`, `updated_at` 채움).
-   - 있음 + `source_market_name`이 응답 원문과 **바이트 단위로 같음** → 관측일만 갱신(2.3).
+   - 없음 → INSERT(`created_at`, `updated_at` 채움).
+   - 있음 + `source_market_name`이 응답 원문과 **바이트 단위로 같음** → 무변경(갱신하던 관측일 컬럼은 삭제, 2.3).
    - 있음 + 이름 다름 → **적재 중단, 검토 대상 보고**(이름 덮어쓰기 금지). 이 중단은 ML 제안이며, BE 스키마는 "병합·식별 컬럼 변경 없음"까지만 강제합니다.
 2. `UNKNOWN`: `(region_id, unknown_market_name = 원문)`으로 SELECT, 없으면 INSERT. `unknown_market_name`은 생성 컬럼이라 쓰지 않습니다.
 3. 같은 지역·같은 이름의 `UNKNOWN`·`CONFIRMED` 행을 합치거나 서로 옮기지 않습니다. 기존 행의 식별 컬럼은 UPDATE하지 않습니다(BE §7의 컬럼 단위 권한 제안과 일치).
@@ -90,12 +91,10 @@ ML 생산자(`kamis_quality.build_row`, `kamis_quality.py:202-204`)는 공식 �
 매핑되지 않고 **새 `UNKNOWN` 행**이 됩니다. 1번의 "이름 다름 → 중단"은 응답이 아니라 **ML 카탈로그의 시장명이 바뀐 경우**에만 일어납니다.
 병합 금지와는 맞으며, 그 사실을 남길 검토 기록 절차는 미결입니다(9.3).
 
-### 2.3 관측일
+### 2.3 관측일 (컬럼 삭제로 해당 없음)
 
-- (제안, BE 초안에 갱신 규칙 없음) `first_observed_date = LEAST(기존, 이번 최소일)`, `last_observed_date = GREATEST(기존, 이번 최대일)`
-  (NULL이면 이번 값). 과거 구간 재적재·백필에서도 값이 줄지 않습니다.
-- **"관측"에 `-`(DASH) 행을 넣는지는 미결 A2.** 넣는다면 `DailyAggregate`만으로는 부족합니다(9.2 M2): `DailyAggregate.markets`는
-  **VALID 시장만** 담고 DASH 시장은 개수(`dash_count`)만 남기므로, DASH만 있던 시장의 등록·관측일은 `market_rows.csv`(시장 행)를 함께 읽어야 얻습니다.
+- **2026-12-23:** BE 마이그레이션 `V202612231000__drop_price_source_market_observed_dates.sql`가 `price_source_market`의 `first_observed_date`·`last_observed_date`를 삭제했습니다(두 컬럼을 채우는 코드가 없었습니다). BE 적재기는 시장 행을 시장 코드·이름과 시각 컬럼만으로 넣습니다.
+- 이 절에 있던 갱신 규칙 제안(LEAST/GREATEST)과 `-`(DASH) 행 포함 여부(A2)는 대상 컬럼이 없어 해당 없음입니다. 시장별 관측일이 필요해지면 다시 설계합니다.
 
 ## 3. 지역 대표 실측 `price_daily_actual` (+ `_market`)
 
@@ -157,7 +156,7 @@ BE CHECK와의 정합(현재 코드로 이미 성립): `TRADED` → `price > 0`,
 
 **적재 단위(예: 한 시리즈 = 지역·item의 날짜 구간) 하나 = 트랜잭션 하나**(단위 크기는 구현 때 행 수를 보고 정함). 그 안에서 순서대로:
 
-1. 그 단위에 나오는 시장 등록·관측일 갱신(2장).
+1. 그 단위에 나오는 시장 등록(2장).
 2. 날짜마다 5.3 규칙에 따라 `price_daily_actual` INSERT/UPDATE/무변경 → `id` 확보 → `_market` 링크 INSERT(정정이면 교체, 5.4).
 3. 커밋. 어느 단계든 실패하면 롤백(실측 행과 링크가 따로 남지 않음 — 행 수 = `valid_market_count`는 CHECK로 표현할 수 없어 같은 트랜잭션에서 ML이 보장).
 
@@ -312,7 +311,7 @@ BE 로컬 git 커밋 `569ecf5`(BE `docs/db/price.md` §5.4·§5.5·§8 #18·#20)
 | ML 산출 | BE 스키마 | 영향 |
 | --- | --- | --- |
 | L0 원천 응답 + manifest(`data/raw`) | 없음(파일 보존이 결정 방향) | 해당 없음 |
-| L1 시장 행(`market_rows.csv`, 가격 포함) | 없음(BE 미결: L1 저장 여부) | `local-db-integration.md` 4-5의 "L0 → L1 행 적재"는 대상 테이블이 없음. 시장 단위 가격은 DB에 남지 않고 `price_source_market`(식별·관측일)만 남음 |
+| L1 시장 행(`market_rows.csv`, 가격 포함) | 없음(BE 미결: L1 저장 여부) | `local-db-integration.md` 4-5의 "L0 → L1 행 적재"는 대상 테이블이 없음. 시장 단위 가격은 DB에 남지 않고 `price_source_market`(식별)만 남음 |
 | 수집 실행·시도 기록(manifest·`checkpoint.json`) | 없음, `collection_ref` 문자열만 | 9.2 M5. 새 실행 식별자의 수집 이력과 정정 기록(5.4)은 DB가 아닌 이 아티팩트 계열에 남음(5.5, 위치·키는 미결 A10) |
 | `source_fetch` 등 초안 테이블 이름 | 없음 | `local-db-integration.md` 4-1의 초안 묶음은 BE 스키마와 다름(문서 갱신은 스키마 합의 뒤) |
 
@@ -346,7 +345,7 @@ W2의 "같은 값"은 5.3이 2026-12-02 SCRUM-40 방향에 따라 `collection_re
 | # | 내용 | 근거 | 처리 |
 | --- | --- | --- | --- |
 | M1 | 시장 상태 표현 변환: ML은 코드 있음 = `OFFICIAL_TABLE` + 7자리 코드, 코드 없음 = `UNKNOWN` + `""`. BE는 `CONFIRMED` + NOT NULL·비어 있지 않은 코드, `UNKNOWN` + `NULL`. 즉 `OFFICIAL_TABLE`→`CONFIRMED`(코드 그대로), `UNKNOWN`의 `""`→`NULL` | `kamis_quality.py:203-204`, `region_daily.py:80-82`·`126-131` / SQL `ck_price_source_market_code_status` | 어댑터에서 변환(ML 파일 형식은 고정 표본 체크섬과 묶여 있어 바꾸지 않음) |
-| M2 | `DailyAggregate`는 DASH 시장의 식별을 버림 → DASH만 있던 시장의 등록·관측일을 만들 수 없음 | `region_daily.py:194`(`markets=tuple(sorted(valid))`) | A2 결정 후, 필요하면 적재기가 `market_rows.csv`도 입력으로 받음 |
+| M2 | `DailyAggregate`는 DASH 시장의 식별을 버림 → DASH만 있던 시장을 등록할 수 없음 | `region_daily.py:194`(`markets=tuple(sorted(valid))`) | 필요하면 적재기가 `market_rows.csv`도 입력으로 받음 |
 | M5 | `COLLECTION_FAILED`·`collection_ref` 생산자 없음. ML 근거(manifest·checkpoint)는 시도 단위 파일이고 단일 실행 ID가 `DailyAggregate`에 없음 | `region_daily.py` 타입 | 형식 결정(A10) 전에는 `COLLECTION_FAILED`를 쓰지 않고, `TRADED`/`MISSING`의 `collection_ref`는 `NULL`. 식별자가 발급돼도 5.3 비교에는 쓰이지 않고 수집 이력(5.5)에만 남음 |
 | — | 정정 아티팩트(5.4)의 파일 형식·위치, 확정 쓰기, 체크섬 | W2 | 기존 수집 아티팩트 규칙(배타 생성·체크섬) 재사용 |
 | — | W1 뒤 ML 표본 카탈로그를 새 item 단위로 갱신하는 절차 | W1 | 카탈로그 갱신과 함께 |
@@ -357,7 +356,7 @@ W2의 "같은 값"은 5.3이 2026-12-02 SCRUM-40 방향에 따라 `collection_re
 | # | 질문 | 결정 주체 |
 | --- | --- | --- |
 | A1 | `active=false` 지역·품목에 실측·예측을 써도 되는가 | BE·ML |
-| A2 | 시장 관측일에 `-` 행을 포함하는가 | BE·ML (D17) |
+| A2 | 시장 관측일에 `-` 행을 포함하는가 — **해당 없음(2026-12-23)**: 컬럼 삭제로 닫음(2.3) | BE·ML (D17) |
 | A6 | `batch_key` 형식 — **해소(2026-12-23)**: `<model_version>-<yyyymmdd(기준일)>`([예측 산출물 계약 5.1](service-forecast-contract.md)) | ML |
 | A7 | 같은 `batch_key`로 재시도 시 기존 `RUNNING`/`FAILED` 처리 (`SUCCEEDED` 되돌림 금지는 6.3 제안) | BE·ML |
 | A8 | 오래된 `RUNNING` 배치 정리 | BE·ML |
