@@ -262,7 +262,7 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/s115_serv
 | 한 번에 최대 행 수 | **999** [관측]: 3,000행은 `resultCode 99 "한번에 최대 1,000건을 넘을 수 없습니다"`로 거절, 1,000행도 같은 코드로 거절되어 999로 확정. 지점당 2,647일이라 3쪽 |
 | 재시도 | 실패 시 1회. 단, 서비스가 알려 주는 결정적 오류(쿼터·키·인자 오류)는 재시도해도 같으므로 호출 상한만 소모하지 않도록 재시도하지 않음(위 프로브 4건이 이에 해당; 재시도 가능한 것은 네트워크 오류와 결과코드 01·04·05) |
 | 저장 | 원자료 쪽 단위 JSON `data/raw/kma_asos/s115_weather_v1/raw/`, 호출 기록 `calls.jsonl`(키 없음), 합친 `data/processed/weather/asos_daily.csv`(50,291행, sha256 `8219af9599f59414…`) — 모두 git 무시 경로. 이미 저장된 쪽은 다시 요청하지 않고, 호출 횟수는 재시작해도 이어서 센다 |
-| 키 | 환경변수 또는 `--env-file`의 `KMA_SERVICE_KEY`. 디스크·로그·오류 메시지에 쓰지 않음(오류 문자열은 키의 원형·URL 인코딩 형태를 `<KEY>`로 가림). 작업 폴더 전체(무시 경로 포함)에 키 문자열이 없음을 검색으로 확인 |
+| 키 | 환경변수, 없으면 `.env.local` 또는 `--env-file`의 `KMA_SERVICE_KEY`. 디스크·로그·오류 메시지에 쓰지 않음(오류 문자열은 키의 원형·URL 인코딩 형태를 `<KEY>`로 가림). 작업 폴더 전체(무시 경로 포함)에 키 문자열이 없음을 검색으로 확인 |
 
 **지점 대응** (지점 번호·이름은 API 응답의 `stnNm`과 일치 확인 완료, 불일치 없음). 그러나 **공식 지점 목록·위경도는 구하지 못했습니다(미확인)**: "그 시에 ASOS가 없다"는 판단과 거리(km)는 작성자가 알고 있는 도시 위치에 의존한 어림이며 검증되지 않았습니다. "같은 시"는 지점 이름이 그 도시 이름과 같다는 뜻입니다.
 
@@ -355,8 +355,8 @@ uv run agrihungry-ml kamis-freeze-market --run-dir data/raw/kamis_runs/s115_serv
 ```powershell
 $env:PYTHONUTF8=1
 uv sync --locked --group experiment
-# 기상청 키는 환경변수 KMA_SERVICE_KEY 또는 --env-file (값은 출력·커밋하지 않음)
-uv run agrihungry-ml weather-collect --env-file <키 파일> --max-requests 200
+# 기상청 키는 환경변수 KMA_SERVICE_KEY, 없으면 .env.local 또는 --env-file (값은 출력·커밋하지 않음)
+uv run agrihungry-ml weather-collect --max-requests 200
 uv run agrihungry-ml boosting-compare --with-weather --snapshot-dir data/processed/frozen/scrum115_20261130_service14_v1 --out-dir reports/boosting_weather
 ```
 

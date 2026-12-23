@@ -64,7 +64,7 @@ uv는 `.python-version`(3.13)에 맞는 인터프리터로 `.venv`를 만듭니�
 ## 인증 정보 입력
 
 KAMIS Open API는 인증 ID(`KAMIS_CERT_ID`)와 인증 키(`KAMIS_CERT_KEY`)가 필요합니다. 요청을 보내는 명령(`kamis-probe --send`, `kamis-collect --send`, `kamis-daily`)에만 필요하고, 계획 출력과 오프라인 명령·`service-forecast`에는 필요 없습니다.
-도매 수집(`wholesale-collect`)은 다른 키 `KMA_SERVICE_KEY`를 환경변수나 `--env-file`로 받습니다.
+도매·기상 수집(`wholesale-collect`, `weather-collect`, `model-search --stage collect-wholesale`)은 다른 키 `KMA_SERVICE_KEY`를 환경변수, `.env.local`, `--env-file`에서 받습니다.
 
 ```powershell
 Copy-Item .env.example .env.local
@@ -74,7 +74,7 @@ notepad .env.local   # 값 입력 후 저장
 - `.env.local`을 포함한 모든 `.env*` 파일은 git에서 무시되며 `.env.example`만 추적합니다.
 - 키 값을 명령줄 인자, 채팅, 이슈, 커밋, 로그에 붙여넣지 마십시오.
 
-**명령별로 읽는 규칙이 다릅니다.**
+**읽는 규칙은 `model-search --stage collect-trend`만 다릅니다.**
 
 | 명령 | 키 | 먼저 읽는 것 | `.env.local` 기본 읽기 | `--env-file` | `--env-file`로 지정한 파일이 없으면 |
 | --- | --- | --- | --- | --- | --- |
@@ -82,14 +82,15 @@ notepad .env.local   # 값 입력 후 저장
 | `kamis-probe --send`, `kamis-collect --send` | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
 | `kamis-daily` | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 환경 변수(빈 값이어도) | 예 | 인자 없음 | 해당 없음 |
 | `check-db-config` | `ML_DB_*` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
-| `wholesale-collect` | `KMA_SERVICE_KEY` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 요청이 필요한데 키가 없으면 종료 1 |
-| `weather-collect` | `KMA_SERVICE_KEY` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 키가 없으면 종료 2 |
-| `model-search --stage collect-wholesale` | `KMA_SERVICE_KEY` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 키가 없으면 종료 3 |
+| `wholesale-collect` | `KMA_SERVICE_KEY` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
+| `weather-collect` | `KMA_SERVICE_KEY` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 2) |
+| `model-search --stage collect-wholesale` | `KMA_SERVICE_KEY` | 환경 변수(빈 값이어도) | 예 | 선택 | 오류(종료 3) |
 | `model-search --stage collect-trend` | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` | 비어 있지 않은 환경 변수 | 아니요 | 파일에서 읽으려면 필요 | 조용히 넘어감. 키가 없으면 종료 3 |
 
-- KAMIS·DB 규칙: 환경 변수가 정의돼 있으면 빈 값이라도 파일 값을 쓰지 않고, 비어 있거나 공백뿐인 값은 누락입니다. 파일 값의 `$`는 치환하지 않습니다.
-- `KMA_*`·`NAVER_*` 규칙: 환경 변수가 빈 문자열이면 파일 값을 씁니다. 공백뿐인 값은 누락으로 걸러지지 않습니다. 파일 값의 `${이름}`은 치환됩니다.
+- 공통 규칙(`collect-trend` 제외): 환경 변수가 정의돼 있으면 빈 값이라도 파일 값을 쓰지 않고, 비어 있거나 공백뿐인 값은 누락입니다. 파일 값의 `$`는 치환하지 않습니다. `--env-file`을 주면 `.env.local`은 읽지 않습니다.
+- `collect-trend`(`NAVER_*`) 규칙: 환경 변수가 빈 문자열이면 파일 값을 씁니다. 공백뿐인 값은 누락으로 걸러지지 않습니다. 파일 값의 `${이름}`은 치환됩니다.
 - BOM이 있는 파일은 두 규칙 모두 읽습니다(`uv.lock`의 `python-dotenv` 1.2.4에서 확인).
+- `wholesale-collect`는 요청이 필요할 때만 키를 확인합니다(키가 없으면 종료 1). `--env-file`로 지정한 파일은 요청이 없어도 있어야 합니다.
 - `kamis-probe`·`kamis-collect`는 `--send`가 없으면 인증값을 읽지 않습니다. `model-search`는 `uv sync --group research`가 필요합니다.
 
 ## 실행 / 점검 명령

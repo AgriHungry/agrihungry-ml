@@ -42,6 +42,7 @@ uv run agrihungry-ml wholesale-collect --data-dir <도매 폴더> --env-file <�
 uv run agrihungry-ml wholesale-collect --data-dir <도매 폴더> --start 2025-04-08 --end 2026-12-10 --env-file <키 파일> --max-requests 900 --workers 4
 ```
 
+- 키 `KMA_SERVICE_KEY`는 환경 변수, 없으면 현재 디렉터리의 `.env.local`이나 `--env-file`에서 읽습니다(규칙은 README의 인증 정보 입력). 위 `--env-file`은 생략할 수 있습니다.
 - 인자 없이(폴더만) 실행하면 **어제(KST)까지 최근 14일**(`--lookback-days`) 중 빠진 (품목, 날짜)를 채웁니다. 과거 수집은 `--start/--end`를 줄 뿐 규칙이 같습니다.
 - 폴더: `wholesale_daily.csv`(추가형: `item_key,trade_date,quantity_kg,amount_krw,row_count`), `raw/110001/<날짜>_<품목>_p<쪽>.json`(원본 응답), `calls.jsonl`(요청 기록, 키·URL 없음).
 - 이미 CSV에 있는 날은 건너뛰고, 원본만 있으면 요청 없이 다시 집계합니다(대응 규칙을 바꾸면 CSV를 지우고 다시 실행).
