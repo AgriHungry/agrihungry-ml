@@ -179,7 +179,7 @@ uv run agrihungry-ml service-forecast --model lgbm-price-v1 --history-csv <가�
 - 입력 CSV(`source_region_code,product_code,price_date,price`)와 기준일로 서비스 조합(12품목, 166개) × +1·7·14·28일 예측과 10~90% 구간을
   만들어 `forecast_artifact.json`·`forecast-batch.json`을 씁니다. 모델은 `--model`로 고릅니다(`lgbm-price-v1` 가격 전용, `lgbm-spread-v1` 가격 + 소매·도매 가격 차).
   **코드 기본값은 `lgbm-spread-v1`이지만 운영 배치는 `--model lgbm-price-v1`로 실행합니다**(스프레드 모델은 운영 전환 보류, SCRUM-127 개선은 모두 기각).
-  `lgbm-spread-v1`은 `--wholesale-csv`가 없으면 가격 전용으로 냅니다.
+  `lgbm-spread-v1`은 `--wholesale-csv`가 없으면 가격 전용으로 내고 `model_version`도 `lgbm-price-v1`로 기록합니다.
   도매 일 집계는 `uv run agrihungry-ml wholesale-collect --data-dir <폴더> --env-file <키 파일>`(요청 전송)로 만듭니다:
   [docs/scrum125-wholesale-spread-model.md](docs/scrum125-wholesale-spread-model.md).
   내보내기 전 검사에 하나라도 걸리면 파일 없이 종료 코드 4. 계약·검사·종료 코드: [docs/service-forecast-contract.md](docs/service-forecast-contract.md).
